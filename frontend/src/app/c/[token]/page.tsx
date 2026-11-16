@@ -1,0 +1,182 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { api, ApiError } from "@/lib/api-client";
+import { PermissionGate } from "@/components/candidate/PermissionGate";
+import { CandidateExam } from "@/components/candidate/CandidateExam";
+import type { CandidateLinkPublicOut } from "@/types/api";
+
+const CONSENT_VERSION = process.env.NEXT_PUBLIC_CONSENT_VERSION ?? "v1";
+
+type Step = "identity" | "consent" | "preflight";
+
+export default function CandidateLinkPage({ params }: { params: Promise<{ token: string }> }) {
+  const [token, setToken] = useState("");
+  const [info, setInfo] = useState<CandidateLinkPublicOut | null>(null);
+  const [step, setStep] = useState<Step>("identity");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [accepted, setAccepted] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState("");
+  const [startedAttemptId, setStartedAttemptId] = useState<string | null>(null);
+  const [streams, setStreams] = useState<{ camera: MediaStream; screen: MediaStream } | null>(null);
+
+  useEffect(() => {
+    params.then(({ token: routeToken }) => {
+      setToken(routeToken);
+      api.inspectLink(routeToken)
+        .then(async (result) => {
+          setInfo(result);
+          if (!result.valid) {
+            setError("این لینک آزمون معتبر یا فعال نیست.");
+            return;
+          }
+          const savedAttemptId = sessionStorage.getItem("okala_attempt_id");
+          if (savedAttemptId) {
+            try {
+              const existing = await api.getAttempt(savedAttemptId);
+              if (existing.attempt.status === "IN_PROGRESS") {
+                setStartedAttemptId(savedAttemptId);
+                setStep("preflight");
+              } else {
+                sessionStorage.removeItem("okala_attempt_id");
+              }
+            } catch {
+              sessionStorage.removeItem("okala_attempt_id");
+            }
+          }
+        })
+        .catch((err) => setError(err instanceof Error ? err.message : "خطا در بررسی لینک."))
+        .finally(() => setLoading(false));
+    });
+  }, [params]);
+
+  async function verify() {
+    setError("");
+    setWorking(true);
+    try {
+      await api.verifyIdentity(token, {
+        email: email.trim() || undefined,
+        phone: phone.trim() || undefined,
+      });
+      setStep("consent");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "احراز هویت انجام نشد.");
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function acceptConsent() {
+    setError("");
+    setWorking(true);
+    try {
+      await api.consent(token, true, CONSENT_VERSION);
+      setStep("preflight");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "ثبت رضایت انجام نشد.");
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function startWithStreams(streams: { camera: MediaStream; screen: MediaStream }) {
+    setError("");
+    setWorking(true);
+    try {
+      const attempt = await api.startAttempt(token, {
+        browser_supported: true,
+        camera_granted: streams.camera.getVideoTracks().length > 0,
+        screen_granted: streams.screen.getVideoTracks().length > 0,
+      });
+      sessionStorage.setItem("okala_attempt_id", attempt.id);
+      setStreams(streams);
+      setStartedAttemptId(attempt.id);
+    } catch (err) {
+      streams.camera.getTracks().forEach((track) => track.stop());
+      streams.screen.getTracks().forEach((track) => track.stop());
+      setError(err instanceof ApiError ? err.message : "شروع آزمون ناموفق بود.");
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  if (startedAttemptId && streams) {
+    return <CandidateExam attemptId={startedAttemptId} initialStreams={streams} />;
+  }
+
+  if (loading) {
+    return <div className="page"><div className="container card">در حال بررسی لینک...</div></div>;
+  }
+
+  return (
+    <div className="page">
+      <div className="container card stack">
+        <div>
+          <h1 className="title">آزمون استخدامی</h1>
+          <p className="subtitle">سامانه ارزیابی آنلاین Okala</p>
+        </div>
+
+        {info?.valid && (
+          <div className="notice">
+            <div><strong>آزمون:</strong> {info.exam_title}</div>
+            <div><strong>داوطلب:</strong> {info.candidate_name}</div>
+          </div>
+        )}
+
+        {error && <div className="error">{error}</div>}
+
+        {info?.valid && step === "identity" && (
+          <div className="stack">
+            <h2>۱. احراز هویت</h2>
+            <p className="subtitle">یکی از اطلاعاتی را وارد کنید که در دعوت‌نامه ثبت شده است.</p>
+            <div className="field">
+              <label htmlFor="email">ایمیل</label>
+              <input id="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" />
+            </div>
+            <div className="field">
+              <label htmlFor="phone">شماره موبایل</label>
+              <input id="phone" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="09xxxxxxxxx" />
+            </div>
+            <button className="btn primary" disabled={working || (!email.trim() && !phone.trim())} onClick={verify}>
+              {working ? "در حال بررسی..." : "تأیید هویت"}
+            </button>
+          </div>
+        )}
+
+        {info?.valid && step === "consent" && (
+          <div className="stack">
+            <h2>۲. رضایت و اطلاع‌رسانی</h2>
+            <div className="notice">
+              <strong>قبل از شروع آزمون:</strong>
+              <ul>
+                <li>دوربین و صفحه‌نمایش شما برای مدت آزمون ضبط می‌شود.</li>
+                <li>رویدادهای قابل تشخیص توسط مرورگر، مانند خروج از تب، ثبت می‌شوند.</li>
+                <li>رویدادها صرفاً سیگنال بررسی هستند و به‌تنهایی اثبات تقلب محسوب نمی‌شوند.</li>
+                <li>در صورت قطع ضبط، سیستم تا ۱۲۰ ثانیه فرصت بازگشت در نظر می‌گیرد.</li>
+              </ul>
+            </div>
+            <label className="field" style={{ gridTemplateColumns: "auto 1fr", alignItems: "start" }}>
+              <input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} />
+              <span>موارد بالا را خواندم و با ضبط دوربین و صفحه‌نمایش موافقم.</span>
+            </label>
+            <button className="btn primary" disabled={working || !accepted} onClick={acceptConsent}>
+              ادامه
+            </button>
+          </div>
+        )}
+
+        {info?.valid && step === "preflight" && (
+          <div className="stack">
+            <h2>۳. بررسی نهایی و شروع</h2>
+            <p className="subtitle">با کلیک روی دکمه، مرورگر درخواست دسترسی دوربین و اشتراک‌گذاری صفحه را نمایش می‌دهد.</p>
+            <PermissionGate onReady={startWithStreams} />
+            {working && <div className="warning">در حال آماده‌سازی آزمون...</div>}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,76 @@
+import base64
+import hashlib
+import hmac
+import json
+import os
+import secrets
+import time
+from uuid import UUID
+
+from .config import get_settings
+
+
+def hash_token(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def generate_token(nbytes: int = 32) -> str:
+    return secrets.token_urlsafe(nbytes)
+
+
+def hash_password(password: str) -> str:
+    salt = os.urandom(16)
+    n = 2**14
+    r = 8
+    p = 1
+    digest = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=n, r=r, p=p, dklen=64)
+    return "scrypt${}${}${}${}${}".format(
+        n, r, p, base64.urlsafe_b64encode(salt).decode(), base64.urlsafe_b64encode(digest).decode()
+    )
+
+
+def verify_password(password: str, encoded: str) -> bool:
+    try:
+        algorithm, n, r, p, salt_b64, digest_b64 = encoded.split("$")
+        if algorithm != "scrypt":
+            return False
+        salt = base64.urlsafe_b64decode(salt_b64.encode())
+        expected = base64.urlsafe_b64decode(digest_b64.encode())
+        actual = hashlib.scrypt(
+            password.encode("utf-8"), salt=salt, n=int(n), r=int(r), p=int(p), dklen=len(expected)
+        )
+        return hmac.compare_digest(actual, expected)
+    except (ValueError, TypeError):
+        return False
+
+
+def _sign(payload: bytes) -> str:
+    secret = get_settings().SECRET_KEY.encode("utf-8")
+    return hmac.new(secret, payload, hashlib.sha256).hexdigest()
+
+
+def create_signed_session(subject: UUID | str, ttl_seconds: int) -> str:
+    payload = {
+        "sub": str(subject),
+        "exp": int(time.time()) + ttl_seconds,
+        "jti": secrets.token_urlsafe(8),
+    }
+    raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+    encoded = base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+    return f"{encoded}.{_sign(encoded.encode('ascii'))}"
+
+
+def verify_signed_session(token: str | None) -> UUID | None:
+    if not token or "." not in token:
+        return None
+    encoded, signature = token.rsplit(".", 1)
+    if not hmac.compare_digest(_sign(encoded.encode("ascii")), signature):
+        return None
+    try:
+        padded = encoded + "=" * (-len(encoded) % 4)
+        payload = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")))
+        if int(payload["exp"]) < int(time.time()):
+            return None
+        return UUID(payload["sub"])
+    except (ValueError, KeyError, TypeError, json.JSONDecodeError):
+        return None

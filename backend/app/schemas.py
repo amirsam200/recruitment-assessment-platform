@@ -1,0 +1,296 @@
+from datetime import datetime
+from decimal import Decimal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
+
+from .enums import AttemptStatus, EventType, ExamStatus, HRDecisionValue, RecordingType
+
+
+class APIModel(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ErrorBody(BaseModel):
+    code: str
+    message: str
+
+
+class ErrorResponse(BaseModel):
+    error: ErrorBody
+
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+class HRUserOut(APIModel):
+    id: UUID
+    name: str
+    username: str
+
+
+class LoginResponse(APIModel):
+    user: HRUserOut
+
+
+class ExamCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=255)
+    duration_minutes: int = Field(default=25, ge=20, le=25)
+    link_start_at: datetime
+    link_end_at: datetime
+
+    @model_validator(mode="after")
+    def validate_window(self):
+        if self.link_end_at <= self.link_start_at:
+            raise ValueError("link_end_at must be after link_start_at")
+        return self
+
+
+class ExamUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=255)
+    duration_minutes: int | None = Field(default=None, ge=20, le=25)
+    link_start_at: datetime | None = None
+    link_end_at: datetime | None = None
+
+
+class ExamOut(APIModel):
+    id: UUID
+    title: str
+    status: ExamStatus
+    duration_minutes: int
+    link_start_at: datetime
+    link_end_at: datetime
+
+
+class OptionCreate(BaseModel):
+    text: str = Field(min_length=1)
+    display_order: int = Field(ge=1, le=6)
+
+
+class OptionOut(APIModel):
+    id: UUID
+    text: str
+    display_order: int
+
+
+class QuestionCreate(BaseModel):
+    text: str = Field(min_length=1)
+    image_url: str | None = None
+    score: Decimal = Field(gt=0)
+    options: list[OptionCreate] = Field(min_length=2, max_length=6)
+    correct_option_index: int = Field(ge=0, le=5)
+
+    @model_validator(mode="after")
+    def validate_correct_option(self):
+        if self.correct_option_index >= len(self.options):
+            raise ValueError("correct_option_index is outside the options list")
+        orders = [o.display_order for o in self.options]
+        if len(set(orders)) != len(orders):
+            raise ValueError("option display_order values must be unique")
+        return self
+
+
+class QuestionUpdate(BaseModel):
+    text: str | None = Field(default=None, min_length=1)
+    image_url: str | None = None
+    score: Decimal | None = Field(default=None, gt=0)
+
+
+class QuestionHRView(APIModel):
+    id: UUID
+    text: str
+    image_url: str | None
+    score: Decimal
+    correct_option_id: UUID | None
+    options: list[OptionOut]
+
+
+class QuestionCandidateView(APIModel):
+    id: UUID
+    text: str
+    image_url: str | None
+    options: list[OptionOut]
+
+
+class CandidateCreate(BaseModel):
+    first_name: str = Field(min_length=1, max_length=100)
+    last_name: str = Field(min_length=1, max_length=100)
+    email: EmailStr | None = None
+    phone: str | None = Field(default=None, min_length=5, max_length=30)
+
+    @model_validator(mode="after")
+    def require_contact(self):
+        if not self.email and not self.phone:
+            raise ValueError("email or phone is required")
+        return self
+
+
+class CandidateOut(APIModel):
+    id: UUID
+    first_name: str
+    last_name: str
+    email: EmailStr | None
+    phone: str | None
+
+
+class CandidateLinkOut(BaseModel):
+    candidate_id: UUID
+    exam_id: UUID
+    url: str
+
+
+class CandidateLinkPublicOut(BaseModel):
+    valid: bool
+    exam_title: str | None = None
+    candidate_name: str | None = None
+    requires_identity: bool = True
+
+
+class IdentityVerifyRequest(BaseModel):
+    email: EmailStr | None = None
+    phone: str | None = None
+
+
+class IdentityVerifyResponse(BaseModel):
+    verified: bool
+
+
+class ConsentRequest(BaseModel):
+    accepted: bool
+    consent_version: str = Field(min_length=1, max_length=100)
+
+
+class ConsentResponse(BaseModel):
+    accepted: bool
+    consent_version: str
+    accepted_at: datetime | None
+
+
+class PreflightRequest(BaseModel):
+    browser_supported: bool
+    camera_granted: bool
+    screen_granted: bool
+
+
+class StartAttemptRequest(BaseModel):
+    preflight: PreflightRequest
+
+
+class AttemptOut(APIModel):
+    id: UUID
+    exam_id: UUID
+    candidate_id: UUID
+    status: AttemptStatus
+    started_at: datetime | None
+    deadline_at: datetime | None
+    finished_at: datetime | None
+    current_question_index: int
+    score: Decimal | None
+    max_score: Decimal | None
+    recording_status: str | None
+
+
+class AnswerUpsert(BaseModel):
+    option_id: UUID
+
+
+class AnswerOut(APIModel):
+    question_id: UUID
+    option_id: UUID
+    answered_at: datetime
+
+
+class AttemptQuestionOut(BaseModel):
+    position: int
+    question: QuestionCandidateView
+    selected_option_id: UUID | None = None
+
+
+class AttemptStateOut(BaseModel):
+    attempt: AttemptOut
+    current_question: AttemptQuestionOut | None
+    answers: list[AnswerOut]
+
+
+class SubmitAttemptResponse(BaseModel):
+    status: AttemptStatus
+    finished_at: datetime
+
+
+class EventCreate(BaseModel):
+    type: EventType
+    started_at: datetime | None = None
+    duration_ms: int | None = Field(default=None, ge=0)
+    metadata: dict | None = None
+
+
+class EventOut(APIModel):
+    id: UUID
+    type: EventType
+    started_at: datetime
+    duration_ms: int | None
+    metadata: dict | None
+
+
+class RecordingStartRequest(BaseModel):
+    type: RecordingType
+
+
+class RecordingStartResponse(BaseModel):
+    recording_id: UUID
+    type: RecordingType
+    upload_url: str
+
+
+class RecordingCompleteRequest(BaseModel):
+    ended_at: datetime | None = None
+
+
+class RecordingOut(APIModel):
+    id: UUID
+    type: RecordingType
+    segment_no: int
+    status: str
+    is_complete: bool
+    started_at: datetime | None
+    ended_at: datetime | None
+
+
+class HRDecisionRequest(BaseModel):
+    decision: HRDecisionValue
+
+
+class HRDecisionOut(APIModel):
+    decision: HRDecisionValue
+    decided_by: UUID
+    decided_at: datetime
+
+
+class AttemptDetailOut(BaseModel):
+    attempt: AttemptOut
+    candidate: CandidateOut
+    events: list[EventOut]
+    recordings: list[RecordingOut]
+    decision: HRDecisionOut | None
+    answers: list[AnswerOut]
+
+
+class AIQueryRequest(BaseModel):
+    question: str = Field(min_length=1)
+    exam_id: UUID
+
+
+class AISummaryOut(BaseModel):
+    available: bool
+    summary: str | None = None
+    reason: str | None = None
+
+
+class AIQueryOut(BaseModel):
+    supported: bool
+    intent: str | None = None
+    result: dict | None = None
+    answer: str | None = None
+    reason: str | None = None
