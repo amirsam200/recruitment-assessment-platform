@@ -46,6 +46,7 @@ export interface AttemptOut {
 export interface OptionOut {
   id: string;
   text: string;
+  image_url: string | null;
   display_order: number;
 }
 
@@ -88,4 +89,47 @@ export interface RecordingOut {
   is_complete: boolean;
   started_at: string | null;
   ended_at: string | null;
+}
+
+
+export interface CandidateOut {
+  id: string;
+  first_name: string;
+  last_name: string;
+  email: string | null;
+  phone: string | null;
+}
+
+export interface AttemptListItemOut {
+  attempt: AttemptOut;
+  candidate: CandidateOut;
+}
+
+export interface EventOut {
+  id: string;
+  type: EventType;
+  started_at: string;
+  duration_ms: number | null;
+  metadata: Record<string, unknown> | null;
+}
+
+export type HRDecisionValue = "ACCEPT" | "REJECT" | "NEEDS_REVIEW";
+
+export interface HRDecisionOut {
+  decision: HRDecisionValue;
+  decided_by: string;
+  decided_at: string;
+}
+
+export interface HRDecisionRequest {
+  decision: HRDecisionValue;
+}
+
+export interface AttemptDetailOut {
+  attempt: AttemptOut;
+  candidate: CandidateOut;
+  events: EventOut[];
+  recordings: RecordingOut[];
+  decision: HRDecisionOut | null;
+  answers: AnswerOut[];
 }

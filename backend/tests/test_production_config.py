@@ -1,0 +1,50 @@
+from types import SimpleNamespace
+
+import pytest
+
+from app.config import validate_security_settings
+
+
+def make_settings(**overrides):
+    values = {
+        "APP_ENV": "production",
+        "SECRET_KEY": "a" * 48,
+        "ADMIN_PASSWORD": "a-unique-admin-password",
+        "DATABASE_URL": "postgresql+asyncpg://app:strong-password@db:5432/okala",
+        "ALLOWED_ORIGINS": ["https://hr.example.com"],
+    }
+    values.update(overrides)
+    return SimpleNamespace(**values)
+
+
+def test_production_settings_accept_strong_unique_values():
+    validate_security_settings(make_settings())
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"SECRET_KEY": "dev-change-me"},
+        {"SECRET_KEY": "too-short"},
+        {"ADMIN_PASSWORD": "X13788731m!"},
+        {"ADMIN_PASSWORD": "short"},
+        {"DATABASE_URL": "postgresql+asyncpg://okala:okala@localhost:5432/okala_exam"},
+        {"ALLOWED_ORIGINS": ["http://localhost:3000"]},
+        {"ALLOWED_ORIGINS": []},
+    ],
+)
+def test_production_settings_reject_development_credentials(overrides):
+    with pytest.raises(RuntimeError, match="Unsafe production configuration"):
+        validate_security_settings(make_settings(**overrides))
+
+
+def test_development_settings_allow_local_defaults():
+    validate_security_settings(
+        make_settings(
+            APP_ENV="development",
+            SECRET_KEY="dev-change-me",
+            ADMIN_PASSWORD="X13788731m!",
+            DATABASE_URL="postgresql+asyncpg://okala:okala@localhost:5432/okala_exam",
+            ALLOWED_ORIGINS=["http://localhost:3000"],
+        )
+    )

@@ -7,11 +7,31 @@ import secrets
 import time
 from uuid import UUID
 
+from cryptography.fernet import Fernet, InvalidToken
+
 from .config import get_settings
 
 
 def hash_token(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def _candidate_link_cipher() -> Fernet:
+    """Encrypt recoverable invitation tokens with a key derived from SECRET_KEY."""
+    secret = get_settings().SECRET_KEY.encode("utf-8")
+    key_material = hashlib.sha256(b"okala-candidate-link-token:v1:" + secret).digest()
+    return Fernet(base64.urlsafe_b64encode(key_material))
+
+
+def encrypt_candidate_link_token(value: str) -> str:
+    return _candidate_link_cipher().encrypt(value.encode("utf-8")).decode("ascii")
+
+
+def decrypt_candidate_link_token(value: str) -> str:
+    try:
+        return _candidate_link_cipher().decrypt(value.encode("ascii")).decode("utf-8")
+    except (InvalidToken, UnicodeError, ValueError) as exc:
+        raise ValueError("Candidate link token cannot be decrypted with the current SECRET_KEY.") from exc
 
 
 def generate_token(nbytes: int = 32) -> str:
@@ -61,16 +81,18 @@ def create_signed_session(subject: UUID | str, ttl_seconds: int) -> str:
 
 
 def verify_signed_session(token: str | None) -> UUID | None:
-    if not token or "." not in token:
+    if not token or len(token) > 4096 or "." not in token:
         return None
-    encoded, signature = token.rsplit(".", 1)
-    if not hmac.compare_digest(_sign(encoded.encode("ascii")), signature):
-        return None
+
     try:
+        encoded, signature = token.rsplit(".", 1)
+        if not hmac.compare_digest(_sign(encoded.encode("ascii")), signature):
+            return None
+
         padded = encoded + "=" * (-len(encoded) % 4)
         payload = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")))
         if int(payload["exp"]) < int(time.time()):
             return None
         return UUID(payload["sub"])
-    except (ValueError, KeyError, TypeError, json.JSONDecodeError):
+    except (ValueError, KeyError, TypeError, UnicodeError, json.JSONDecodeError):
         return None

@@ -1,6 +1,13 @@
 from uuid import uuid4
 
-from app.security import create_signed_session, hash_password, verify_password, verify_signed_session
+from app.security import (
+    create_signed_session,
+    decrypt_candidate_link_token,
+    encrypt_candidate_link_token,
+    hash_password,
+    verify_password,
+    verify_signed_session,
+)
 
 
 def test_password_hashing():
@@ -15,3 +22,18 @@ def test_signed_session():
     token = create_signed_session(user_id, 60)
     assert verify_signed_session(token) == user_id
     assert verify_signed_session(token + "x") is None
+
+
+def test_malformed_signed_sessions_are_rejected():
+    assert verify_signed_session("é.invalid") is None
+    assert verify_signed_session("x" * 4097) is None
+    assert verify_signed_session("not-a-session") is None
+
+
+
+def test_candidate_link_token_encryption_round_trip():
+    token = "a-long-random-candidate-invitation-token"
+    encrypted = encrypt_candidate_link_token(token)
+
+    assert encrypted != token
+    assert decrypt_candidate_link_token(encrypted) == token

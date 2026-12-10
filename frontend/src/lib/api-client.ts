@@ -1,5 +1,9 @@
 import type {
   AttemptStateOut,
+  AttemptListItemOut,
+  AttemptDetailOut,
+  HRDecisionRequest,
+  HRDecisionOut,
   CandidateLinkPublicOut,
   EventType,
   RecordingOut,
@@ -7,7 +11,33 @@ import type {
   RecordingType,
 } from "@/types/api";
 
+import type {
+  HRUser,
+  LoginResponse,
+  Exam,
+  ExamDetail,
+  ExamCreate,
+  ExamUpdate,
+  Question,
+  QuestionCreate,
+  QuestionUpdate,
+  Candidate,
+  CandidateCreate,
+  CandidateLink,
+} from "@/types/hr";
+
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000/api/v1";
+const API_ORIGIN = new URL(API_BASE).origin;
+
+export function getImageUrl(imageUrl: string | null | undefined): string | null {
+  if (!imageUrl) return null;
+
+  if (imageUrl.startsWith("http://") || imageUrl.startsWith("https://")) {
+    return imageUrl;
+  }
+
+  return `${API_ORIGIN}${imageUrl.startsWith("/") ? "" : "/"}${imageUrl}`;
+}
 
 export class ApiError extends Error {
   status: number;
@@ -55,6 +85,92 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
+
+
+  // HR Authentication
+  login: (username: string, password: string) =>
+    request<LoginResponse>("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ username, password }),
+    }),
+
+  logout: () =>
+    request<void>("/auth/logout", {
+      method: "POST",
+    }),
+
+  getCurrentHR: () =>
+    request<HRUser>("/auth/me"),
+
+  // HR Exams
+  getExams: () =>
+    request<Exam[]>("/exams"),
+
+  getExam: (examId: string) =>
+    request<ExamDetail>(`/exams/${encodeURIComponent(examId)}`),
+
+  createExam: (payload: ExamCreate) =>
+    request<Exam>("/exams", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  updateExam: (examId: string, payload: ExamUpdate) =>
+    request<Exam>(`/exams/${encodeURIComponent(examId)}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+
+  publishExam: (examId: string) =>
+    request<Exam>(`/exams/${encodeURIComponent(examId)}/publish`, {
+      method: "POST",
+    }),
+
+    // HR Image Upload
+    uploadImage: (file: File) => {
+      const formData = new FormData();
+      formData.append("file", file);
+
+      return request<{ filename: string; image_url: string }>("/hr/images", {
+        method: "POST",
+        body: formData,
+      });
+    },
+    // HR Questions
+  createQuestion: (examId: string, payload: QuestionCreate) =>
+    request<Question>(`/exams/${encodeURIComponent(examId)}/questions`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  updateQuestion: (questionId: string, payload: QuestionUpdate) =>
+    request<Question>(`/questions/${encodeURIComponent(questionId)}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+
+  deleteQuestion: (questionId: string) =>
+    request<void>(`/questions/${encodeURIComponent(questionId)}`, {
+      method: "DELETE",
+    }),
+
+  // HR Candidates
+  getCandidates: (examId: string) =>
+    request<Candidate[]>(`/exams/${encodeURIComponent(examId)}/candidates`),
+
+  createCandidate: (examId: string, payload: CandidateCreate) =>
+    request<Candidate>(`/exams/${encodeURIComponent(examId)}/candidates`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  createCandidateLink: (examId: string, candidateId: string) =>
+    request<CandidateLink>(
+      `/exams/${encodeURIComponent(examId)}/candidates/${encodeURIComponent(candidateId)}/link`,
+      { method: "POST" }
+    ),
+
+
   inspectLink: (token: string) =>
     request<CandidateLinkPublicOut>(`/candidate-links/${encodeURIComponent(token)}`),
 
@@ -93,6 +209,18 @@ export const api = {
       `/candidate/attempts/${attemptId}/submit`,
       { method: "POST" }
     ),
+
+  getHRAttempts: (examId: string) =>
+    request<AttemptListItemOut[]>(`/hr/attempts?exam_id=${encodeURIComponent(examId)}`),
+
+  getHRAttemptDetail: (attemptId: string) =>
+    request<AttemptDetailOut>(`/hr/attempts/${encodeURIComponent(attemptId)}`),
+
+  setHRDecision: (attemptId: string, payload: HRDecisionRequest) =>
+    request<HRDecisionOut>(`/hr/attempts/${encodeURIComponent(attemptId)}/decision`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
 
   createEvent: (attemptId: string, type: EventType, durationMs?: number, metadata?: Record<string, unknown>) =>
     request(`/candidate/attempts/${attemptId}/events`, {

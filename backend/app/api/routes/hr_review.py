@@ -16,9 +16,20 @@ from ...dependencies import get_current_hr
 from ...enums import AttemptStatus
 from ...errors import api_error
 from ...models import Attempt, Event, Exam, HRDecision, HRUser, Recording
-from ...schemas import AIQueryRequest, AttemptDetailOut, AttemptOut, HRDecisionOut, HRDecisionRequest, RecordingOut
+from ...schemas import (
+    AIQueryRequest,
+    AnswerOut,
+    AttemptDetailOut,
+    AttemptListItemOut,
+    AttemptOut,
+    CandidateOut,
+    EventOut,
+    HRDecisionOut,
+    HRDecisionRequest,
+    RecordingOut,
+)
 from ...services.ai import query_report, summarize_events_with_optional_provider
-from ...services.core import expire_if_needed, load_attempt_graph
+from ...services.core import expire_if_needed, load_attempt_graph, utcnow
 
 router = APIRouter(prefix="/hr", tags=["hr-review"])
 
@@ -58,9 +69,14 @@ def attempt_out(attempt: Attempt) -> AttemptOut:
     )
 
 
-@router.get("/attempts", response_model=list[AttemptOut])
+@router.get("/attempts", response_model=list[AttemptListItemOut])
 async def list_attempts(exam_id: UUID | None = None, user: HRUser = Depends(get_current_hr), db: AsyncSession = Depends(get_db)):
-    stmt = select(Attempt).join(Exam, Exam.id == Attempt.exam_id).where(Exam.created_by == user.id)
+    stmt = (
+        select(Attempt)
+        .join(Exam, Exam.id == Attempt.exam_id)
+        .where(Exam.created_by == user.id)
+        .options(selectinload(Attempt.candidate))
+    )
     if exam_id:
         stmt = stmt.where(Attempt.exam_id == exam_id)
     result = await db.execute(stmt.order_by(Attempt.started_at.desc().nullslast()))
@@ -69,7 +85,13 @@ async def list_attempts(exam_id: UUID | None = None, user: HRUser = Depends(get_
         await expire_if_needed(db, attempt)
     if attempts:
         await db.commit()
-    return [attempt_out(a) for a in attempts]
+    return [
+        AttemptListItemOut(
+            attempt=attempt_out(attempt),
+            candidate=CandidateOut.model_validate(attempt.candidate),
+        )
+        for attempt in attempts
+    ]
 
 
 @router.get("/attempts/{attempt_id}", response_model=AttemptDetailOut)
@@ -81,14 +103,20 @@ async def get_attempt_detail(attempt_id: UUID, user: HRUser = Depends(get_curren
         raise api_error("ATTEMPT_NOT_FOUND", "Attempt not found.", status.HTTP_404_NOT_FOUND)
     return AttemptDetailOut(
         attempt=attempt_out(loaded),
-        candidate=loaded.candidate,
+        candidate=CandidateOut.model_validate(loaded.candidate),
         events=[
-            {"id": e.id, "type": e.type, "started_at": e.started_at, "duration_ms": e.duration_ms, "metadata": e.event_metadata}
+            EventOut(
+                id=e.id,
+                type=e.type,
+                started_at=e.started_at,
+                duration_ms=e.duration_ms,
+                metadata=e.event_metadata,
+            )
             for e in loaded.events
         ],
         recordings=[RecordingOut.model_validate(r) for r in loaded.recordings],
         decision=HRDecisionOut.model_validate(loaded.decision) if loaded.decision else None,
-        answers=[{"question_id": a.question_id, "option_id": a.option_id, "answered_at": a.answered_at} for a in loaded.answers],
+        answers=[AnswerOut.model_validate(a) for a in loaded.answers],
     )
 
 
@@ -104,11 +132,18 @@ async def set_decision(
     if attempt.status not in {AttemptStatus.SUBMITTED, AttemptStatus.TIMED_OUT, AttemptStatus.INTERRUPTED}:
         raise api_error("DECISION_NOT_ALLOWED", "HR decision is only allowed after submission, timeout, or interruption.")
     decision = attempt.decision
+    now = utcnow()
     if decision:
         decision.decision = payload.decision
         decision.decided_by = user.id
+        decision.decided_at = now
     else:
-        decision = HRDecision(attempt_id=attempt.id, decision=payload.decision, decided_by=user.id)
+        decision = HRDecision(
+            attempt_id=attempt.id,
+            decision=payload.decision,
+            decided_by=user.id,
+            decided_at=now,
+        )
         db.add(decision)
     await db.commit()
     await db.refresh(decision)
@@ -165,7 +200,7 @@ async def export_excel(exam_id: UUID, user: HRUser = Depends(get_current_hr), db
         select(Attempt)
         .where(Attempt.exam_id == exam.id)
         .options(selectinload(Attempt.candidate), selectinload(Attempt.events), selectinload(Attempt.recordings), selectinload(Attempt.decision))
-        .order_by(Attempt.created_at)
+        .order_by(Attempt.started_at.asc().nulls_last(), Attempt.id)
     )
     attempts = list(result.scalars().all())
     for attempt in attempts:

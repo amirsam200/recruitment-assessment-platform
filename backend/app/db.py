@@ -1,17 +1,10 @@
 from collections.abc import AsyncGenerator
 from functools import lru_cache
-import os
 
-from dotenv import load_dotenv
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
 
-load_dotenv()
-
-DATABASE_URL = os.getenv(
-    "DATABASE_URL",
-    "postgresql+asyncpg://okala:okala@localhost:5432/okala_exam",
-)
+from .config import get_settings
 
 
 class Base(DeclarativeBase):
@@ -20,7 +13,12 @@ class Base(DeclarativeBase):
 
 @lru_cache
 def get_engine() -> AsyncEngine:
-    return create_async_engine(DATABASE_URL, pool_pre_ping=True)
+    # SQL errors must not expose bound values such as candidate PII.
+    return create_async_engine(
+        get_settings().DATABASE_URL,
+        pool_pre_ping=True,
+        hide_parameters=True,
+    )
 
 
 @lru_cache

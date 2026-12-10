@@ -4,19 +4,28 @@ from pathlib import Path
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 
-from .config import get_settings
+from .config import get_settings, validate_security_settings
 from .db import Base, get_engine, get_sessionmaker
+from .error_middleware import UnhandledErrorMiddleware
+from .logging_setup import setup_logging
 from .models import HRUser
 from .security import hash_password
-from .api.routes import auth, candidate, exams, hr_review
+from .security_controls import is_allowed_origin, origin_from_header
+from .api.routes import auth, candidate, exams, hr_review, images
+
+# Configure logging after uvicorn's dictConfig, including in --reload child processes.
+setup_logging()
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = get_settings()
+    validate_security_settings(settings)
     Path(settings.RECORDINGS_DIR).mkdir(parents=True, exist_ok=True)
+    Path(settings.IMAGE_UPLOAD_DIR).mkdir(parents=True, exist_ok=True)
     engine = get_engine()
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
@@ -37,6 +46,27 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Okala Exam MVP API", version="0.2.0", lifespan=lifespan)
+settings = get_settings()
+
+app.mount(
+    "/uploads",
+    StaticFiles(directory=settings.IMAGE_UPLOAD_DIR, check_dir=False),
+    name="uploads",
+)
+
+
+@app.middleware("http")
+async def csrf_origin_guard(request: Request, call_next):
+    if request.method.upper() in {"POST", "PUT", "PATCH", "DELETE"}:
+        origin = origin_from_header(
+            request.headers.get("origin"), request.headers.get("referer")
+        )
+        if not is_allowed_origin(origin, settings.ALLOWED_ORIGINS):
+            return JSONResponse(
+                status_code=403,
+                content={"error": {"code": "CSRF_ORIGIN_REJECTED", "message": "Request origin is not allowed."}},
+            )
+    return await call_next(request)
 
 
 @app.exception_handler(HTTPException)
@@ -45,9 +75,13 @@ async def http_exception_handler(request: Request, exc: HTTPException):
         return JSONResponse(status_code=exc.status_code, content={"error": exc.detail})
     return JSONResponse(status_code=exc.status_code, content={"error": {"code": "HTTP_ERROR", "message": str(exc.detail)}})
 
+
+# Error handling is registered before CORS so CORS wraps generated 500 responses.
+# Add error handling before CORS so CORS wraps generated 500 responses.
+app.add_middleware(UnhandledErrorMiddleware)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+    allow_origins=settings.ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -69,3 +103,4 @@ app.include_router(auth.router, prefix="/api/v1")
 app.include_router(exams.router, prefix="/api/v1")
 app.include_router(candidate.router, prefix="/api/v1")
 app.include_router(hr_review.router, prefix="/api/v1")
+app.include_router(images.router, prefix="/api/v1")

@@ -28,3 +28,6 @@ Thumbs.db
 # Recordings and generated files
 backend/recordings/
 *.tsbuildinfo
+
+# Uploaded images (local runtime data)
+backend/uploads/

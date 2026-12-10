@@ -27,7 +27,7 @@ async def main():
             title="Okala Demo Exam",
             duration_minutes=25,
             link_start_at=now - timedelta(hours=1),
-            link_end_at=now + timedelta(days=1),
+            link_end_at=now + timedelta(days=14)  # long enough to seed a few days before Demo Day,
             status=ExamStatus.CREATED,
             created_by=admin.id,
         )
@@ -70,6 +70,7 @@ async def main():
         print("Demo exam:", exam.id)
         print("Candidate email: demo.candidate@example.com")
         print("Candidate link:", f"{settings.CANDIDATE_BASE_URL.rstrip('/')}/{raw}")
+        print("Link valid until (UTC):", exam.link_end_at.isoformat(timespec="minutes"))
 
 
 if __name__ == "__main__":

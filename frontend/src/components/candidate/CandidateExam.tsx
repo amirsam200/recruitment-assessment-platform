@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError } from "@/lib/api-client";
+import { api, ApiError, getImageUrl } from "@/lib/api-client";
 import { useAttemptRecorder } from "@/components/candidate/useAttemptRecorder";
 import type { AttemptStateOut } from "@/types/api";
 
@@ -181,11 +181,53 @@ export function CandidateExam({
             <div style={{ marginTop: 22 }}>
               <div className="muted">سؤال {current.position + 1}</div>
               <p className="question">{current.question.text}</p>
-              {current.question.image_url && <img src={current.question.image_url} alt="تصویر سؤال" style={{ maxWidth: "100%", marginTop: 14, borderRadius: 12 }} />}
+              {current.question.image_url && (
+                <img
+                  src={getImageUrl(current.question.image_url) ?? ""}
+                  alt="تصویر سؤال"
+                  style={{
+                    maxWidth: "100%",
+                    maxHeight: 320,
+                    objectFit: "contain",
+                    marginTop: 14,
+                    borderRadius: 12,
+                  }}
+                />
+              )}
               <div className="options">
                 {[...current.question.options].sort((a, b) => a.display_order - b.display_order).map((option, index) => (
-                  <button key={option.id} className={`option ${current.selected_option_id === option.id ? "selected" : ""}`} disabled={saving} onClick={() => void choose(option.id)}>
-                    <span className="option-index">{index + 1}</span>{option.text}
+                  <button
+                    key={option.id}
+                    className={`option ${current.selected_option_id === option.id ? "selected" : ""}`}
+                    disabled={saving}
+                    onClick={() => void choose(option.id)}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 12,
+                      textAlign: "right",
+                    }}
+                  >
+                    <span className="option-index">{index + 1}</span>
+
+                    <span style={{ flex: 1 }}>
+                      {option.text}
+
+                      {option.image_url && (
+                        <img
+                          src={getImageUrl(option.image_url) ?? ""}
+                          alt={`تصویر گزینه ${index + 1}`}
+                          style={{
+                            display: "block",
+                            maxWidth: "100%",
+                            maxHeight: 180,
+                            objectFit: "contain",
+                            marginTop: 10,
+                            borderRadius: 8,
+                          }}
+                        />
+                      )}
+                    </span>
                   </button>
                 ))}
               </div>

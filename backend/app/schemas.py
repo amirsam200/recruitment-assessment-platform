@@ -66,12 +66,14 @@ class ExamOut(APIModel):
 
 class OptionCreate(BaseModel):
     text: str = Field(min_length=1)
+    image_url: str | None = None
     display_order: int = Field(ge=1, le=6)
 
 
 class OptionOut(APIModel):
     id: UUID
     text: str
+    image_url: str | None
     display_order: int
 
 
@@ -92,10 +94,41 @@ class QuestionCreate(BaseModel):
         return self
 
 
+
 class QuestionUpdate(BaseModel):
     text: str | None = Field(default=None, min_length=1)
     image_url: str | None = None
     score: Decimal | None = Field(default=None, gt=0)
+    options: list[OptionCreate] | None = Field(default=None, min_length=2, max_length=6)
+    correct_option_index: int | None = Field(default=None, ge=0, le=5)
+
+    @model_validator(mode="after")
+    def validate_options_update(self):
+        if self.options is not None:
+            if self.correct_option_index is None:
+                raise ValueError(
+                    "correct_option_index is required when options are updated"
+                )
+
+            if self.correct_option_index >= len(self.options):
+                raise ValueError(
+                    "correct_option_index is outside the options list"
+                )
+
+            orders = [option.display_order for option in self.options]
+            if len(set(orders)) != len(orders):
+                raise ValueError("option display_order values must be unique")
+
+        elif self.correct_option_index is not None:
+            raise ValueError(
+                "options are required when correct_option_index is provided"
+            )
+
+        if not self.model_fields_set:
+            raise ValueError("At least one field must be provided")
+
+        return self
+
 
 
 class QuestionHRView(APIModel):
@@ -105,8 +138,8 @@ class QuestionHRView(APIModel):
     score: Decimal
     correct_option_id: UUID | None
     options: list[OptionOut]
-
-
+class ExamDetailOut(ExamOut):
+    questions: list[QuestionHRView]
 class QuestionCandidateView(APIModel):
     id: UUID
     text: str
@@ -178,6 +211,17 @@ class StartAttemptRequest(BaseModel):
     preflight: PreflightRequest
 
 
+class CandidateAttemptOut(APIModel):
+    id: UUID
+    exam_id: UUID
+    candidate_id: UUID
+    status: AttemptStatus
+    started_at: datetime | None
+    deadline_at: datetime | None
+    finished_at: datetime | None
+    current_question_index: int
+
+
 class AttemptOut(APIModel):
     id: UUID
     exam_id: UUID
@@ -190,6 +234,11 @@ class AttemptOut(APIModel):
     score: Decimal | None
     max_score: Decimal | None
     recording_status: str | None
+
+
+class AttemptListItemOut(BaseModel):
+    attempt: AttemptOut
+    candidate: CandidateOut
 
 
 class AnswerUpsert(BaseModel):
@@ -209,7 +258,7 @@ class AttemptQuestionOut(BaseModel):
 
 
 class AttemptStateOut(BaseModel):
-    attempt: AttemptOut
+    attempt: CandidateAttemptOut
     current_question: AttemptQuestionOut | None
     answers: list[AnswerOut]
 

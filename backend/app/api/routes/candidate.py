@@ -17,7 +17,7 @@ from ...models import Answer, Attempt, AttemptQuestion, CandidateLink, Event, Ex
 from ...schemas import (
     AnswerOut,
     AnswerUpsert,
-    AttemptOut,
+    CandidateAttemptOut,
     AttemptQuestionOut,
     AttemptStateOut,
     CandidateLinkPublicOut,
@@ -41,6 +41,26 @@ from ...services.core import expire_if_needed, finalize_attempt, load_attempt_gr
 from ...services.events import is_recording_interruption, sanitize_event_metadata
 
 router = APIRouter(tags=["candidate"])
+
+MAX_RECORDING_CHUNK_BYTES = 20 * 1024 * 1024
+MAX_RECORDING_TOTAL_BYTES = 500 * 1024 * 1024
+MAX_ATTEMPT_RECORDING_BYTES = 1024 * 1024 * 1024
+
+
+
+def recording_storage_bytes(directory: Path, recordings: list[Recording]) -> int:
+    """Count bytes already stored for one attempt, refusing paths outside storage."""
+    root = directory.resolve()
+    total = 0
+    for item in recordings:
+        if not item.storage_key:
+            continue
+        target = (root / item.storage_key).resolve()
+        if target.parent != root:
+            raise api_error("INVALID_RECORDING_STORAGE_KEY", "Invalid recording storage reference.", status.HTTP_500_INTERNAL_SERVER_ERROR)
+        if target.is_file():
+            total += target.stat().st_size
+    return total
 
 
 def normalize_phone(value: str | None) -> str | None:
@@ -77,12 +97,13 @@ def ensure_link_open(link: CandidateLink) -> None:
 
 
 def set_candidate_cookie(response: Response, attempt_id: UUID) -> None:
-    ttl = get_settings().CANDIDATE_SESSION_TTL_SECONDS
+    settings = get_settings()
+    ttl = settings.CANDIDATE_SESSION_TTL_SECONDS
     response.set_cookie(
-        get_settings().CANDIDATE_SESSION_COOKIE,
+        settings.CANDIDATE_SESSION_COOKIE,
         create_signed_session(attempt_id, ttl),
         httponly=True,
-        secure=False,
+        secure=settings.COOKIE_SECURE,
         samesite="lax",
         max_age=ttl,
     )
@@ -149,7 +170,7 @@ async def consent(token: str, payload: ConsentRequest, response: Response, db: A
     return ConsentResponse(accepted=True, consent_version=payload.consent_version, accepted_at=attempt.consent_accepted_at)
 
 
-@router.post("/candidate-links/{token}/start", response_model=AttemptOut)
+@router.post("/candidate-links/{token}/start", response_model=CandidateAttemptOut)
 async def start_attempt(token: str, payload: StartAttemptRequest, response: Response, db: AsyncSession = Depends(get_db)):
     link = await get_link(db, token)
     ensure_link_open(link)
@@ -165,7 +186,7 @@ async def start_attempt(token: str, payload: StartAttemptRequest, response: Resp
 
     if attempt.status == AttemptStatus.IN_PROGRESS:
         set_candidate_cookie(response, attempt.id)
-        return attempt
+        return CandidateAttemptOut.model_validate(attempt)
     if attempt.status != AttemptStatus.NOT_STARTED:
         raise api_error("ATTEMPT_ALREADY_FINISHED", "This attempt cannot be started again.")
 
@@ -187,7 +208,7 @@ async def start_attempt(token: str, payload: StartAttemptRequest, response: Resp
     await db.commit()
     await db.refresh(attempt)
     set_candidate_cookie(response, attempt.id)
-    return attempt
+    return CandidateAttemptOut.model_validate(attempt)
 
 
 async def build_attempt_state(db: AsyncSession, attempt: Attempt) -> AttemptStateOut:
@@ -217,7 +238,7 @@ async def build_attempt_state(db: AsyncSession, attempt: Attempt) -> AttemptStat
     answers = [AnswerOut.model_validate(a) for a in loaded.answers]
 
     return AttemptStateOut(
-        attempt=AttemptOut.model_validate(loaded),
+        attempt=CandidateAttemptOut.model_validate(loaded),
         current_question=current,
         answers=answers,
     )
@@ -269,7 +290,6 @@ async def save_answer(
     return answer
 
 
-
 @router.post("/candidate/attempts/{attempt_id}/submit", response_model=SubmitAttemptResponse)
 async def submit_attempt(
     attempt: Attempt = Depends(get_candidate_attempt),
@@ -303,7 +323,6 @@ async def submit_attempt(
         status=attempt.status,
         finished_at=attempt.finished_at or utcnow(),
     )
-
 
 
 @router.post("/candidate/attempts/{attempt_id}/events", response_model=EventOut)
@@ -374,16 +393,40 @@ async def upload_recording(recording_id: UUID, file: UploadFile, request: Reques
     if not recording:
         raise api_error("RECORDING_NOT_FOUND", "Recording not found.", status.HTTP_404_NOT_FOUND)
     candidate_attempt = await get_candidate_attempt(recording.attempt_id, request, db)
+    locked_attempt = await db.scalar(
+        select(Attempt).where(Attempt.id == candidate_attempt.id).with_for_update()
+    )
+    candidate_attempt = locked_attempt or candidate_attempt
+    recording = await db.scalar(select(Recording).where(Recording.id == recording_id).with_for_update())
     if candidate_attempt.status != AttemptStatus.IN_PROGRESS:
         raise api_error("ATTEMPT_NOT_ACTIVE", "Recording upload is closed.")
+    if recording.status != RecordingStatus.RECORDING:
+        raise api_error("RECORDING_CLOSED", "This recording segment is already closed.", status.HTTP_409_CONFLICT)
+
+    content = await file.read(MAX_RECORDING_CHUNK_BYTES + 1)
+    await file.close()
+    if not content:
+        raise api_error("EMPTY_RECORDING_CHUNK", "The uploaded recording chunk is empty.", status.HTTP_400_BAD_REQUEST)
+    if len(content) > MAX_RECORDING_CHUNK_BYTES:
+        raise api_error("RECORDING_CHUNK_TOO_LARGE", "Recording chunks must not exceed 20 MB.", status.HTTP_413_REQUEST_ENTITY_TOO_LARGE)
 
     directory = Path(get_settings().RECORDINGS_DIR)
     directory.mkdir(parents=True, exist_ok=True)
     safe_name = f"{recording.attempt_id}_{recording.type.value.lower()}_segment_{recording.segment_no}.webm"
     target = directory / safe_name
+    current_size = target.stat().st_size if target.exists() else 0
+    if current_size + len(content) > MAX_RECORDING_TOTAL_BYTES:
+        raise api_error("RECORDING_TOO_LARGE", "A recording segment must not exceed 500 MB.", status.HTTP_413_REQUEST_ENTITY_TOO_LARGE)
+
+    attempt_recordings = list(
+        (await db.scalars(select(Recording).where(Recording.attempt_id == candidate_attempt.id))).all()
+    )
+    used_bytes = recording_storage_bytes(directory, attempt_recordings)
+    if used_bytes + len(content) > MAX_ATTEMPT_RECORDING_BYTES:
+        raise api_error("ATTEMPT_RECORDING_QUOTA_EXCEEDED", "Total recordings for this attempt must not exceed 1 GB.", status.HTTP_413_REQUEST_ENTITY_TOO_LARGE)
+
     with target.open("ab") as out:
-        while chunk := await file.read(1024 * 1024):
-            out.write(chunk)
+        out.write(content)
     recording.storage_key = safe_name
     await db.commit()
     await db.refresh(recording)
