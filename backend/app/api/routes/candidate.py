@@ -37,7 +37,7 @@ from ...schemas import (
     QuestionCandidateView
 )
 from ...security import create_signed_session, hash_token
-from ...services.core import expire_if_needed, finalize_attempt, load_attempt_graph, utcnow
+from ...services.core import close_open_recordings, expire_if_needed, finalize_attempt, load_attempt_graph, utcnow
 from ...services.events import is_recording_interruption, sanitize_event_metadata
 
 router = APIRouter(tags=["candidate"])
@@ -359,8 +359,27 @@ async def start_recording(
     attempt: Attempt = Depends(get_candidate_attempt),
     db: AsyncSession = Depends(get_db),
 ):
+    # Serialize segment creation per attempt. A previous browser page may have
+    # disappeared before it could upload its final chunk and call /complete.
+    locked_attempt = await db.scalar(
+        select(Attempt).where(Attempt.id == attempt.id).with_for_update()
+    )
+    attempt = locked_attempt or attempt
     if attempt.status != AttemptStatus.IN_PROGRESS:
         raise api_error("ATTEMPT_NOT_ACTIVE", "Recording can only start during an active attempt.")
+
+    now = utcnow()
+    abandoned = list((await db.scalars(
+        select(Recording)
+        .where(
+            Recording.attempt_id == attempt.id,
+            Recording.type == payload.type,
+            Recording.status == RecordingStatus.RECORDING,
+        )
+        .with_for_update()
+    )).all())
+    close_open_recordings(abandoned, now)
+
     last_segment = await db.scalar(
         select(Recording.segment_no)
         .where(Recording.attempt_id == attempt.id, Recording.type == payload.type)
@@ -372,7 +391,7 @@ async def start_recording(
         attempt_id=attempt.id,
         type=payload.type,
         segment_no=next_segment,
-        started_at=utcnow(),
+        started_at=now,
         status=RecordingStatus.RECORDING,
         is_complete=False,
     )
@@ -439,6 +458,13 @@ async def complete_recording(recording_id: UUID, payload: RecordingCompleteReque
     if not recording:
         raise api_error("RECORDING_NOT_FOUND", "Recording not found.", status.HTTP_404_NOT_FOUND)
     await get_candidate_attempt(recording.attempt_id, request, db)
+    recording = await db.scalar(
+        select(Recording).where(Recording.id == recording_id).with_for_update()
+    )
+    # Completion is idempotent, but a segment already closed as abandoned must
+    # never be upgraded to COMPLETE by a late request from the old page.
+    if recording.status != RecordingStatus.RECORDING:
+        return RecordingOut.model_validate(recording)
     recording.ended_at = payload.ended_at or utcnow()
     recording.status = RecordingStatus.COMPLETE if recording.storage_key else RecordingStatus.INCOMPLETE
     recording.is_complete = recording.status == RecordingStatus.COMPLETE

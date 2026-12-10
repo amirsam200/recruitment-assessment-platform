@@ -10,7 +10,7 @@ from sqlalchemy.orm import selectinload
 
 from ..enums import AttemptStatus, RecordingStatus
 from ..errors import api_error
-from ..models import Answer, Attempt, AttemptQuestion, Question
+from ..models import Answer, Attempt, AttemptQuestion, Question, Recording
 
 
 def utcnow() -> datetime:
@@ -62,6 +62,15 @@ async def calculate_score(db: AsyncSession, attempt: Attempt) -> tuple[Decimal, 
     return score, max_score
 
 
+def close_open_recordings(recordings: list[Recording], ended_at: datetime) -> None:
+    """Close abandoned recording sessions without claiming their files are complete."""
+    for recording in recordings:
+        if recording.status == RecordingStatus.RECORDING:
+            recording.status = RecordingStatus.INCOMPLETE
+            recording.is_complete = False
+            recording.ended_at = ended_at
+
+
 async def finalize_attempt(
     db: AsyncSession, attempt: Attempt, status: AttemptStatus, now: datetime | None = None
 ) -> Attempt:
@@ -72,8 +81,12 @@ async def finalize_attempt(
     attempt.status = status
     attempt.finished_at = now
 
-    if attempt.recordings:
-        incomplete = any(r.status != RecordingStatus.COMPLETE or not r.is_complete for r in attempt.recordings)
+    recordings = list((await db.scalars(
+        select(Recording).where(Recording.attempt_id == attempt.id).with_for_update()
+    )).all())
+    close_open_recordings(recordings, now)
+    if recordings:
+        incomplete = any(r.status != RecordingStatus.COMPLETE or not r.is_complete for r in recordings)
         attempt.recording_status = RecordingStatus.INCOMPLETE if incomplete else RecordingStatus.COMPLETE
     await db.flush()
     return attempt
