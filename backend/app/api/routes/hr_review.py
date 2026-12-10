@@ -188,7 +188,7 @@ async def recording_file(recording_id: UUID, user: HRUser = Depends(get_current_
     root = Path(get_settings().RECORDINGS_DIR).resolve()
     if root not in path.parents or not path.is_file():
         raise api_error("RECORDING_NOT_FOUND", "Recording file not found.", status.HTTP_404_NOT_FOUND)
-    return FileResponse(path, media_type="video/webm", filename=path.name)
+    return FileResponse(path, media_type="video/webm", content_disposition_type="inline")
 
 
 @router.get("/reports/excel")
