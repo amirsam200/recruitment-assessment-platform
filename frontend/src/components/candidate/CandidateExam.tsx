@@ -68,7 +68,7 @@ export function CandidateExam({
     }
     if (wasInProgress.current) {
       wasInProgress.current = false;
-      void recorder.stopAndCompleteAll();
+      void recorder.stopAndCompleteAll().catch(() => setError("تکمیل ضبط انجام نشد. لطفاً وضعیت فایل‌های ضبط را بررسی کنید."));
     }
   }, [state?.attempt.status, recorder.stopAndCompleteAll]);
 
