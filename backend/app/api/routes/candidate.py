@@ -36,9 +36,11 @@ from ...schemas import (
     SubmitAttemptResponse,
     QuestionCandidateView
 )
-from ...security import create_signed_session, hash_token
+from ...security import create_signed_session, hash_token, new_session_id, verify_candidate_session
 from ...services.core import close_open_recordings, expire_if_needed, finalize_attempt, load_attempt_graph, utcnow
 from ...services.events import is_recording_interruption, sanitize_event_metadata
+from ...services.candidate_session import session_decision
+from ...services.recording_pause import effective_deadline, ensure_not_paused, pause_attempt, resume_attempt
 
 router = APIRouter(tags=["candidate"])
 
@@ -69,8 +71,8 @@ def normalize_phone(value: str | None) -> str | None:
     return "".join(ch for ch in value if ch.isdigit() or ch == "+")
 
 
-async def get_link(db: AsyncSession, token: str) -> CandidateLink:
-    link = await db.scalar(
+async def get_link(db: AsyncSession, token: str, *, for_update: bool = False) -> CandidateLink:
+    stmt = (
         select(CandidateLink)
         .where(CandidateLink.token_hash == hash_token(token))
         .options(
@@ -79,6 +81,9 @@ async def get_link(db: AsyncSession, token: str) -> CandidateLink:
             selectinload(CandidateLink.attempt),
         )
     )
+    if for_update:
+        stmt = stmt.with_for_update()
+    link = await db.scalar(stmt)
     if not link:
         raise api_error("INVALID_LINK", "Candidate link is invalid.", status.HTTP_404_NOT_FOUND)
     return link
@@ -96,17 +101,24 @@ def ensure_link_open(link: CandidateLink) -> None:
         raise api_error("LINK_LOCKED", "Identity verification is temporarily locked.", status.HTTP_429_TOO_MANY_REQUESTS)
 
 
-def set_candidate_cookie(response: Response, attempt_id: UUID) -> None:
+def set_candidate_cookie(response: Response, attempt_id: UUID, sid: str | None = None) -> None:
     settings = get_settings()
     ttl = settings.CANDIDATE_SESSION_TTL_SECONDS
     response.set_cookie(
         settings.CANDIDATE_SESSION_COOKIE,
-        create_signed_session(attempt_id, ttl),
+        create_signed_session(attempt_id, ttl, sid=sid),
         httponly=True,
         secure=settings.COOKIE_SECURE,
         samesite="lax",
         max_age=ttl,
     )
+
+
+def refresh_candidate_cookie(request: Request, response: Response, attempt: Attempt) -> None:
+    session = verify_candidate_session(request.cookies.get(get_settings().CANDIDATE_SESSION_COOKIE))
+    if not session or session[0] != attempt.id or not session[1] or session[1] != attempt.active_session_id:
+        raise api_error("SESSION_REPLACED", "This exam was opened in another session.", status.HTTP_401_UNAUTHORIZED)
+    set_candidate_cookie(response, attempt.id, attempt.active_session_id)
 
 
 @router.get("/candidate-links/{token}", response_model=CandidateLinkPublicOut)
@@ -124,8 +136,13 @@ async def inspect_link(token: str, db: AsyncSession = Depends(get_db)):
 
 
 @router.post("/candidate-links/{token}/verify", response_model=IdentityVerifyResponse)
-async def verify_identity(token: str, payload: IdentityVerifyRequest, response: Response, db: AsyncSession = Depends(get_db)):
-    link = await get_link(db, token)
+async def verify_identity(
+    token: str, payload: IdentityVerifyRequest, request: Request,
+    response: Response, db: AsyncSession = Depends(get_db)
+):
+    # Lock the invitation row before checking failures or creating/replacing a session.
+    # This serializes first-attempt creation and concurrent browser verification.
+    link = await get_link(db, token, for_update=True)
     ensure_link_open(link)
     if not payload.email and not payload.phone:
         raise api_error("IDENTITY_REQUIRED", "Email or phone is required.")
@@ -141,18 +158,34 @@ async def verify_identity(token: str, payload: IdentityVerifyRequest, response: 
 
     link.failed_attempts = 0
     link.locked_until = None
-    attempt = link.attempt
+    attempt = await db.scalar(
+        select(Attempt).where(Attempt.link_id == link.id).execution_options(populate_existing=True).with_for_update()
+    )
     if not attempt:
         attempt = Attempt(exam_id=link.exam_id, candidate_id=link.candidate_id, link_id=link.id)
         db.add(attempt)
         await db.flush()
+
+    current = verify_candidate_session(request.cookies.get(get_settings().CANDIDATE_SESSION_COOKIE))
+    presented_sid = current[1] if current and current[0] == attempt.id else None
+    now = utcnow()
+    decision = session_decision(attempt, now, presented_sid)
+    if decision == "BLOCK":
+        db.add(Event(attempt_id=attempt.id, type=EventType.CONCURRENT_SESSION_BLOCKED, started_at=now))
+        await db.commit()
+        raise api_error("CONCURRENT_SESSION", "Another session is active for this link.", status.HTTP_409_CONFLICT)
+    if decision == "REENTER":
+        db.add(Event(attempt_id=attempt.id, type=EventType.REENTERED, started_at=now))
+
+    attempt.active_session_id = new_session_id()
+    attempt.session_seen_at = now
     await db.commit()
-    set_candidate_cookie(response, attempt.id)
+    set_candidate_cookie(response, attempt.id, attempt.active_session_id)
     return IdentityVerifyResponse(verified=True)
 
 
 @router.post("/candidate-links/{token}/consent", response_model=ConsentResponse)
-async def consent(token: str, payload: ConsentRequest, response: Response, db: AsyncSession = Depends(get_db)):
+async def consent(token: str, payload: ConsentRequest, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
     link = await get_link(db, token)
     ensure_link_open(link)
     if not link.attempt:
@@ -166,12 +199,12 @@ async def consent(token: str, payload: ConsentRequest, response: Response, db: A
     attempt.consent_version = payload.consent_version
     attempt.consent_accepted_at = utcnow()
     await db.commit()
-    set_candidate_cookie(response, attempt.id)
+    refresh_candidate_cookie(request, response, attempt)
     return ConsentResponse(accepted=True, consent_version=payload.consent_version, accepted_at=attempt.consent_accepted_at)
 
 
 @router.post("/candidate-links/{token}/start", response_model=CandidateAttemptOut)
-async def start_attempt(token: str, payload: StartAttemptRequest, response: Response, db: AsyncSession = Depends(get_db)):
+async def start_attempt(token: str, payload: StartAttemptRequest, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
     link = await get_link(db, token)
     ensure_link_open(link)
     attempt = link.attempt
@@ -185,7 +218,7 @@ async def start_attempt(token: str, payload: StartAttemptRequest, response: Resp
         raise api_error("RECORDING_PERMISSION_REQUIRED", "Camera and screen permissions are required.")
 
     if attempt.status == AttemptStatus.IN_PROGRESS:
-        set_candidate_cookie(response, attempt.id)
+        refresh_candidate_cookie(request, response, attempt)
         return CandidateAttemptOut.model_validate(attempt)
     if attempt.status != AttemptStatus.NOT_STARTED:
         raise api_error("ATTEMPT_ALREADY_FINISHED", "This attempt cannot be started again.")
@@ -207,7 +240,7 @@ async def start_attempt(token: str, payload: StartAttemptRequest, response: Resp
     attempt.preflight = payload.preflight.model_dump()
     await db.commit()
     await db.refresh(attempt)
-    set_candidate_cookie(response, attempt.id)
+    refresh_candidate_cookie(request, response, attempt)
     return CandidateAttemptOut.model_validate(attempt)
 
 
@@ -256,15 +289,17 @@ async def save_answer(
     attempt: Attempt = Depends(get_candidate_attempt),
     db: AsyncSession = Depends(get_db),
 ):
-    locked = await db.scalar(select(Attempt).where(Attempt.id == attempt.id).with_for_update())
+    locked = await db.scalar(select(Attempt).where(Attempt.id == attempt.id).execution_options(populate_existing=True).with_for_update())
     attempt = locked or attempt
     await expire_if_needed(db, attempt)
     if attempt.status != AttemptStatus.IN_PROGRESS:
         raise api_error("ATTEMPT_NOT_ACTIVE", "The attempt is not in progress.")
-    if attempt.deadline_at and utcnow() >= attempt.deadline_at:
+    deadline = effective_deadline(attempt, utcnow())
+    if deadline and utcnow() >= deadline:
         await finalize_attempt(db, attempt, AttemptStatus.TIMED_OUT)
         await db.commit()
         raise api_error("ATTEMPT_TIMED_OUT", "The attempt deadline has passed.", status.HTTP_409_CONFLICT)
+    ensure_not_paused(attempt)
 
     aq_result = await db.execute(
         select(AttemptQuestion).where(AttemptQuestion.attempt_id == attempt.id, AttemptQuestion.question_id == question_id)
@@ -299,13 +334,15 @@ async def submit_attempt(
         select(Attempt)
         .where(Attempt.id == attempt.id)
         .options(selectinload(Attempt.recordings))
+        .execution_options(populate_existing=True)
         .with_for_update()
     )
     attempt = locked or attempt
 
-    if attempt.status == AttemptStatus.IN_PROGRESS and attempt.deadline_at and utcnow() >= attempt.deadline_at:
-        await finalize_attempt(db, attempt, AttemptStatus.TIMED_OUT)
-    elif attempt.status == AttemptStatus.IN_PROGRESS:
+    await expire_if_needed(db, attempt)
+    if attempt.status == AttemptStatus.IN_PROGRESS:
+        # Submission is allowed during a pause; submitting ends that pause.
+        attempt.paused_at = None
         await finalize_attempt(db, attempt, AttemptStatus.SUBMITTED)
     elif attempt.status not in {
         AttemptStatus.SUBMITTED,
@@ -327,21 +364,42 @@ async def submit_attempt(
 
 @router.post("/candidate/attempts/{attempt_id}/events", response_model=EventOut)
 async def create_event(payload: EventCreate, attempt: Attempt = Depends(get_candidate_attempt), db: AsyncSession = Depends(get_db)):
+    locked = await db.scalar(select(Attempt).where(Attempt.id == attempt.id).execution_options(populate_existing=True).with_for_update())
+    attempt = locked or attempt
+    await expire_if_needed(db, attempt)
     if attempt.status not in {AttemptStatus.IN_PROGRESS, AttemptStatus.SUBMITTED, AttemptStatus.TIMED_OUT, AttemptStatus.INTERRUPTED}:
         raise api_error("INVALID_ATTEMPT_STATE", "Events cannot be recorded for this attempt.")
     metadata = sanitize_event_metadata(payload.metadata)
+    now = utcnow()
+    is_stop = is_recording_interruption(payload.type)
+    is_resume = payload.type == EventType.RECORDING_RESUMED
+    duration_ms = payload.duration_ms
+    if is_resume and attempt.paused_at is not None:
+        active_types = set((await db.scalars(
+            select(Recording.type).where(
+                Recording.attempt_id == attempt.id,
+                Recording.status == RecordingStatus.RECORDING,
+            )
+        )).all())
+        if active_types != {RecordingType.CAMERA, RecordingType.SCREEN}:
+            raise api_error(
+                "RECORDING_NOT_RESTORED",
+                "Both camera and screen recordings must be active before resuming the exam.",
+                status.HTTP_409_CONFLICT,
+            )
+        gap = resume_attempt(attempt, now)
+        if gap is not None:
+            duration_ms = int(gap.total_seconds() * 1000)
     event = Event(
         attempt_id=attempt.id,
         type=payload.type,
-        started_at=payload.started_at or utcnow(),
-        duration_ms=payload.duration_ms,
+        started_at=now if (is_stop or is_resume) else (payload.started_at or now),
+        duration_ms=duration_ms,
         event_metadata=metadata,
     )
     db.add(event)
-    if is_recording_interruption(payload.type) and (payload.duration_ms or 0) >= 120_000:
-        if attempt.status == AttemptStatus.IN_PROGRESS:
-            await finalize_attempt(db, attempt, AttemptStatus.INTERRUPTED)
-        attempt.recording_status = RecordingStatus.INCOMPLETE
+    if is_stop:
+        pause_attempt(attempt, now)
     await db.commit()
     await db.refresh(event)
     return EventOut(
@@ -362,9 +420,10 @@ async def start_recording(
     # Serialize segment creation per attempt. A previous browser page may have
     # disappeared before it could upload its final chunk and call /complete.
     locked_attempt = await db.scalar(
-        select(Attempt).where(Attempt.id == attempt.id).with_for_update()
+        select(Attempt).where(Attempt.id == attempt.id).execution_options(populate_existing=True).with_for_update()
     )
     attempt = locked_attempt or attempt
+    await expire_if_needed(db, attempt)
     if attempt.status != AttemptStatus.IN_PROGRESS:
         raise api_error("ATTEMPT_NOT_ACTIVE", "Recording can only start during an active attempt.")
 
@@ -379,6 +438,15 @@ async def start_recording(
         .with_for_update()
     )).all())
     close_open_recordings(abandoned, now)
+    # A browser reload can abandon an open segment before its track-ended event
+    # reaches the server. Treat that server-observed orphan as an interruption.
+    if abandoned and pause_attempt(attempt, now):
+        interruption_type = (
+            EventType.CAMERA_INTERRUPTED
+            if payload.type == RecordingType.CAMERA
+            else EventType.SCREEN_INTERRUPTED
+        )
+        db.add(Event(attempt_id=attempt.id, type=interruption_type, started_at=now))
 
     last_segment = await db.scalar(
         select(Recording.segment_no)
@@ -407,16 +475,17 @@ async def start_recording(
 
 
 @router.post("/candidate/recordings/{recording_id}/upload", response_model=RecordingOut)
-async def upload_recording(recording_id: UUID, file: UploadFile, request: Request, db: AsyncSession = Depends(get_db)):
+async def upload_recording(recording_id: UUID, file: UploadFile, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
     recording = await db.get(Recording, recording_id)
     if not recording:
         raise api_error("RECORDING_NOT_FOUND", "Recording not found.", status.HTTP_404_NOT_FOUND)
-    candidate_attempt = await get_candidate_attempt(recording.attempt_id, request, db)
+    candidate_attempt = await get_candidate_attempt(recording.attempt_id, request, response, db)
     locked_attempt = await db.scalar(
-        select(Attempt).where(Attempt.id == candidate_attempt.id).with_for_update()
+        select(Attempt).where(Attempt.id == candidate_attempt.id).execution_options(populate_existing=True).with_for_update()
     )
     candidate_attempt = locked_attempt or candidate_attempt
     recording = await db.scalar(select(Recording).where(Recording.id == recording_id).with_for_update())
+    await expire_if_needed(db, candidate_attempt)
     if candidate_attempt.status != AttemptStatus.IN_PROGRESS:
         raise api_error("ATTEMPT_NOT_ACTIVE", "Recording upload is closed.")
     if recording.status != RecordingStatus.RECORDING:
@@ -453,11 +522,16 @@ async def upload_recording(recording_id: UUID, file: UploadFile, request: Reques
 
 
 @router.post("/candidate/recordings/{recording_id}/complete", response_model=RecordingOut)
-async def complete_recording(recording_id: UUID, payload: RecordingCompleteRequest, request: Request, db: AsyncSession = Depends(get_db)):
+async def complete_recording(recording_id: UUID, payload: RecordingCompleteRequest, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
     recording = await db.get(Recording, recording_id)
     if not recording:
         raise api_error("RECORDING_NOT_FOUND", "Recording not found.", status.HTTP_404_NOT_FOUND)
-    await get_candidate_attempt(recording.attempt_id, request, db)
+    candidate_attempt = await get_candidate_attempt(recording.attempt_id, request, response, db)
+    locked_attempt = await db.scalar(
+        select(Attempt).where(Attempt.id == candidate_attempt.id).execution_options(populate_existing=True).with_for_update()
+    )
+    candidate_attempt = locked_attempt or candidate_attempt
+    await expire_if_needed(db, candidate_attempt)
     recording = await db.scalar(
         select(Recording).where(Recording.id == recording_id).with_for_update()
     )

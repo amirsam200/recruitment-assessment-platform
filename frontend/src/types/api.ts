@@ -20,7 +20,9 @@ export type EventType =
   | "SCREEN_INTERRUPTED"
   | "RECORDING_RESUMED"
   | "NETWORK_OFFLINE"
-  | "NETWORK_ONLINE";
+  | "NETWORK_ONLINE"
+  | "REENTERED"
+  | "CONCURRENT_SESSION_BLOCKED";
 
 export interface CandidateLinkPublicOut {
   valid: boolean;
@@ -36,6 +38,7 @@ export interface AttemptOut {
   status: AttemptStatus;
   started_at: string | null;
   deadline_at: string | null;
+  paused_at: string | null;
   finished_at: string | null;
   current_question_index: number;
   score: string | number | null;
@@ -50,6 +53,7 @@ export interface CandidateAttemptOut {
   status: AttemptStatus;
   started_at: string | null;
   deadline_at: string | null;
+  paused_at: string | null;
   finished_at: string | null;
   current_question_index: number;
 }
@@ -143,4 +147,21 @@ export interface AttemptDetailOut {
   recordings: RecordingOut[];
   decision: HRDecisionOut | null;
   answers: AnswerOut[];
+}
+
+
+export interface HRDashboardSummary {
+  active_exams: number;
+  total_candidates: number;
+  completed_attempts: number;
+  pending_decisions: number;
+}
+
+export interface AIQueryOut {
+  supported: boolean;
+  intent: string | null;
+  result: Record<string, unknown> | null;
+  answer: string | null;
+  answer_source: "model" | "template" | null;
+  reason: string | null;
 }

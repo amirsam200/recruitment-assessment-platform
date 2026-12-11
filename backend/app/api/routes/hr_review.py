@@ -1,21 +1,18 @@
-from io import BytesIO
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Response, status
 from fastapi.responses import FileResponse
 from pathlib import Path
-from openpyxl import Workbook
-from openpyxl.utils import get_column_letter
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from ...config import get_settings
 from ...db import get_db
 from ...dependencies import get_current_hr
-from ...enums import AttemptStatus
+from ...enums import AttemptStatus, ExamStatus
 from ...errors import api_error
-from ...models import Attempt, Event, Exam, HRDecision, HRUser, Recording
+from ...models import Attempt, Candidate, Event, Exam, HRDecision, HRUser, Question, Recording
 from ...schemas import (
     AIQueryRequest,
     AnswerOut,
@@ -28,7 +25,8 @@ from ...schemas import (
     HRDecisionRequest,
     RecordingOut,
 )
-from ...services.ai import query_report, summarize_events_with_optional_provider
+from ...services.ai import build_event_summary_input, query_report, summarize_events_with_optional_provider
+from ...services.excel_export import build_headers, build_rows, write_workbook
 from ...services.core import expire_if_needed, load_attempt_graph, utcnow
 
 router = APIRouter(prefix="/hr", tags=["hr-review"])
@@ -61,6 +59,7 @@ def attempt_out(attempt: Attempt) -> AttemptOut:
         status=attempt.status,
         started_at=attempt.started_at,
         deadline_at=attempt.deadline_at,
+        paused_at=attempt.paused_at,
         finished_at=attempt.finished_at,
         current_question_index=attempt.current_question_index,
         score=attempt.score,
@@ -196,44 +195,34 @@ async def export_excel(exam_id: UUID, user: HRUser = Depends(get_current_hr), db
     exam = await db.scalar(select(Exam).where(Exam.id == exam_id, Exam.created_by == user.id))
     if not exam:
         raise api_error("EXAM_NOT_FOUND", "Exam not found.", status.HTTP_404_NOT_FOUND)
-    result = await db.execute(
+
+    attempts_result = await db.execute(
         select(Attempt)
         .where(Attempt.exam_id == exam.id)
-        .options(selectinload(Attempt.candidate), selectinload(Attempt.events), selectinload(Attempt.recordings), selectinload(Attempt.decision))
-        .order_by(Attempt.started_at.asc().nulls_last(), Attempt.id)
+        .options(
+            selectinload(Attempt.candidate),
+            selectinload(Attempt.events),
+            selectinload(Attempt.recordings),
+            selectinload(Attempt.decision),
+            selectinload(Attempt.answers),
+        )
     )
-    attempts = list(result.scalars().all())
+    attempts = list(attempts_result.scalars().all())
+    questions_result = await db.execute(
+        select(Question)
+        .where(Question.exam_id == exam.id)
+        .options(selectinload(Question.options))
+    )
+    questions = list(questions_result.scalars().all())
+
     for attempt in attempts:
         await expire_if_needed(db, attempt)
     await db.commit()
 
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "Attempts"
-    headers = ["attempt_id", "candidate", "email", "phone", "status", "score", "max_score", "event_count", "recording_status", "decision"]
-    ws.append(headers)
-    for attempt in attempts:
-        rec_status = attempt.recording_status.value if attempt.recording_status else ""
-        ws.append([
-            str(attempt.id),
-            f"{attempt.candidate.first_name} {attempt.candidate.last_name}",
-            attempt.candidate.email or "",
-            attempt.candidate.phone or "",
-            attempt.status.value,
-            float(attempt.score) if attempt.score is not None else "",
-            float(attempt.max_score) if attempt.max_score is not None else "",
-            len(attempt.events),
-            rec_status,
-            attempt.decision.decision.value if attempt.decision else "",
-        ])
-    for col in range(1, ws.max_column + 1):
-        ws.column_dimensions[get_column_letter(col)].width = min(max(len(str(ws.cell(1, col).value)) + 2, 12), 28)
-
-    output = BytesIO()
-    wb.save(output)
-    output.seek(0)
+    headers = build_headers(questions)
+    rows = build_rows(exam, questions, attempts)
     return Response(
-        content=output.getvalue(),
+        content=write_workbook(headers, rows),
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": f'attachment; filename="exam_{exam.id}.xlsx"'},
     )
@@ -242,15 +231,8 @@ async def export_excel(exam_id: UUID, user: HRUser = Depends(get_current_hr), db
 @router.post("/attempts/{attempt_id}/ai-summary")
 async def ai_summary(attempt_id: UUID, user: HRUser = Depends(get_current_hr), db: AsyncSession = Depends(get_db)):
     attempt = await get_owned_attempt(db, attempt_id, user)
-    events = [
-        {
-            "type": e.type.value,
-            "started_at": e.started_at.isoformat(),
-            "duration_ms": e.duration_ms,
-            "metadata": e.event_metadata,
-        }
-        for e in attempt.events
-    ]
+    # Only event type, Tehran timestamp and duration may leave this service.
+    events = build_event_summary_input(attempt.events)
     available, summary, reason = await summarize_events_with_optional_provider(events)
     return {"available": available, "summary": summary, "reason": reason}
 
@@ -261,3 +243,47 @@ async def report_query(payload: AIQueryRequest, user: HRUser = Depends(get_curre
     if not exam:
         raise api_error("EXAM_NOT_FOUND", "Exam not found.", status.HTTP_404_NOT_FOUND)
     return await query_report(db, payload.exam_id, payload.question)
+
+
+@router.get("/dashboard/summary")
+async def dashboard_summary(user: HRUser = Depends(get_current_hr), db: AsyncSession = Depends(get_db)):
+    completed_statuses = [
+        AttemptStatus.SUBMITTED,
+        AttemptStatus.TIMED_OUT,
+        AttemptStatus.INTERRUPTED,
+    ]
+    active_exams = await db.scalar(
+        select(func.count(Exam.id)).where(
+            Exam.created_by == user.id,
+            Exam.status == ExamStatus.PUBLISHED,
+        )
+    )
+    total_candidates = await db.scalar(
+        select(func.count(Candidate.id))
+        .join(Exam, Exam.id == Candidate.exam_id)
+        .where(Exam.created_by == user.id)
+    )
+    completed_attempts = await db.scalar(
+        select(func.count(Attempt.id))
+        .join(Exam, Exam.id == Attempt.exam_id)
+        .where(
+            Exam.created_by == user.id,
+            Attempt.status.in_(completed_statuses),
+        )
+    )
+    pending_decisions = await db.scalar(
+        select(func.count(Attempt.id))
+        .join(Exam, Exam.id == Attempt.exam_id)
+        .outerjoin(HRDecision, HRDecision.attempt_id == Attempt.id)
+        .where(
+            Exam.created_by == user.id,
+            Attempt.status.in_(completed_statuses),
+            HRDecision.id.is_(None),
+        )
+    )
+    return {
+        "active_exams": int(active_exams or 0),
+        "total_candidates": int(total_candidates or 0),
+        "completed_attempts": int(completed_attempts or 0),
+        "pending_decisions": int(pending_decisions or 0),
+    }

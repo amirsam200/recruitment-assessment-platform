@@ -22,11 +22,13 @@ export function CandidateExam({
 }) {
   const [state, setState] = useState<AttemptStateOut | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(0);
+  const [pauseSecondsLeft, setPauseSecondsLeft] = useState(120);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [online, setOnline] = useState(true);
+  const [sessionLost, setSessionLost] = useState(false);
   const wasInProgress = useRef(false);
   const recorder = useAttemptRecorder(attemptId, state?.attempt.status === "IN_PROGRESS", initialStreams);
 
@@ -35,19 +37,27 @@ export function CandidateExam({
       const result = await api.getAttempt(attemptId);
       setState(result);
       if (result.attempt.deadline_at) {
-        setSecondsLeft(Math.max(0, Math.floor((new Date(result.attempt.deadline_at).getTime() - Date.now()) / 1000)));
+        const deadline = new Date(result.attempt.deadline_at).getTime();
+        const pausedAt = result.attempt.paused_at ? new Date(result.attempt.paused_at).getTime() : null;
+        setSecondsLeft(Math.max(0, Math.floor((pausedAt !== null ? deadline - pausedAt : deadline - Date.now()) / 1000)));
       }
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "بازیابی آزمون انجام نشد.");
+      if (err instanceof ApiError && err.code === "SESSION_REPLACED") {
+        setSessionLost(true);
+        setError("این آزمون در مرورگر دیگری فعال شده است. برای جلوگیری از تداخل، این نشست متوقف شد.");
+        void recorder.stopAndCompleteAll().catch(() => undefined);
+      } else {
+        setError(err instanceof ApiError ? err.message : "بازیابی آزمون انجام نشد.");
+      }
     } finally {
       setLoading(false);
     }
-  }, [attemptId]);
+  }, [attemptId, recorder.stopAndCompleteAll]);
 
   useEffect(() => { void load(); }, [load]);
 
   useEffect(() => {
-    const poll = window.setInterval(() => { void load(); }, 5000);
+    const poll = window.setInterval(() => { if (!sessionLost) void load(); }, 5000);
     return () => window.clearInterval(poll);
   }, [load]);
 
@@ -73,15 +83,46 @@ export function CandidateExam({
     }
   }, [state?.attempt.status, recorder.stopAndCompleteAll]);
 
+  const resumeEventForPause = useRef<string | null>(null);
+
+  useEffect(() => {
+    const pausedAt = state?.attempt.paused_at;
+    if (!pausedAt) {
+      resumeEventForPause.current = null;
+      return;
+    }
+    if (!recorder.state.cameraActive || !recorder.state.screenActive || resumeEventForPause.current === pausedAt) return;
+
+    resumeEventForPause.current = pausedAt;
+    void api.createEvent(attemptId, "RECORDING_RESUMED")
+      .then(() => load())
+      .catch(() => {
+        resumeEventForPause.current = null;
+        setError("ازسرگیری ضبط در سرور ثبت نشد. اتصال را بررسی کنید و دوباره وضعیت ضبط را بررسی کنید.");
+      });
+  }, [attemptId, state, recorder.state.cameraActive, recorder.state.screenActive, load]);
+
   useEffect(() => {
     if (!state?.attempt.deadline_at || state.attempt.status !== "IN_PROGRESS") return;
+    if (state.attempt.paused_at) {
+      const pauseStartedAt = new Date(state.attempt.paused_at).getTime();
+      const frozen = Math.max(0, Math.floor((new Date(state.attempt.deadline_at).getTime() - pauseStartedAt) / 1000));
+      setSecondsLeft(frozen);
+      const updateRecoveryTimer = () => {
+        setPauseSecondsLeft(Math.max(0, 120 - Math.floor((Date.now() - pauseStartedAt) / 1000)));
+      };
+      updateRecoveryTimer();
+      const recoveryTimer = window.setInterval(updateRecoveryTimer, 1000);
+      return () => window.clearInterval(recoveryTimer);
+    }
+    setPauseSecondsLeft(120);
     const timer = window.setInterval(() => {
       const remaining = Math.max(0, Math.floor((new Date(state.attempt.deadline_at!).getTime() - Date.now()) / 1000));
       setSecondsLeft(remaining);
       if (remaining === 0) void load();
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [state?.attempt.deadline_at, state?.attempt.status, load]);
+  }, [state?.attempt.deadline_at, state?.attempt.paused_at, state?.attempt.status, load]);
 
   useEffect(() => {
     const onVisibility = () => { void api.createEvent(attemptId, document.hidden ? "TAB_HIDDEN" : "TAB_VISIBLE"); };
@@ -89,8 +130,56 @@ export function CandidateExam({
     return () => document.removeEventListener("visibilitychange", onVisibility);
   }, [attemptId]);
 
+  useEffect(() => {
+    if (state?.attempt.status !== "IN_PROGRESS") return;
+    const logClipboard = (type: "COPY" | "PASTE" | "CUT") => (event: ClipboardEvent) => {
+      event.preventDefault();
+      void api.createEvent(attemptId, type);
+    };
+    const onCopy = logClipboard("COPY");
+    const onPaste = logClipboard("PASTE");
+    const onCut = logClipboard("CUT");
+    document.addEventListener("copy", onCopy);
+    document.addEventListener("paste", onPaste);
+    document.addEventListener("cut", onCut);
+
+    let idle = false;
+    let idleStartedAt: number | null = null;
+    let lastActivity = Date.now();
+    const onActivity = () => {
+      lastActivity = Date.now();
+      if (idle) {
+        idle = false;
+        const duration = idleStartedAt === null ? undefined : Date.now() - idleStartedAt;
+        idleStartedAt = null;
+        void api.createEvent(attemptId, "IDLE_ENDED", duration);
+      }
+    };
+    const activityEvents = ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"] as const;
+    activityEvents.forEach((name) => window.addEventListener(name, onActivity, { passive: true }));
+    const idleTimer = window.setInterval(() => {
+      if (!idle && Date.now() - lastActivity >= 60_000) {
+        idle = true;
+        idleStartedAt = Date.now();
+        void api.createEvent(attemptId, "IDLE_STARTED");
+      }
+    }, 5000);
+
+    return () => {
+      document.removeEventListener("copy", onCopy);
+      document.removeEventListener("paste", onPaste);
+      document.removeEventListener("cut", onCut);
+      activityEvents.forEach((name) => window.removeEventListener(name, onActivity));
+      window.clearInterval(idleTimer);
+    };
+  }, [attemptId, state?.attempt.status]);
+
   async function choose(optionId: string) {
-    if (!state?.current_question || saving || state.attempt.status !== "IN_PROGRESS") return;
+    if (!state?.current_question || saving || state.attempt.status !== "IN_PROGRESS" || state.attempt.paused_at) return;
+    if (!recorder.state.cameraActive || !recorder.state.screenActive) {
+      setError("تا زمان فعال‌شدن هر دو ضبط دوربین و صفحه‌نمایش، امکان ثبت پاسخ وجود ندارد.");
+      return;
+    }
     setError("");
     setSaving(true);
     try {
@@ -126,6 +215,10 @@ export function CandidateExam({
   const totalQuestions = Math.max(answered + (current ? 1 : 0), state?.attempt.current_question_index ?? 1);
 
   if (loading) return <div className="candidate-exam-page"><div className="container card">در حال بارگذاری آزمون...</div></div>;
+  if (sessionLost) return (
+    <div className="candidate-exam-page"><div className="candidate-exam-shell"><header className="candidate-exam-topbar"><BrandLogo compact /></header><div className="candidate-exam-panel"><div className="error">{error}</div></div></div></div>
+  );
+
   if (!state) return (
     <div className="candidate-exam-page">
       <div className="candidate-exam-shell">
@@ -170,17 +263,23 @@ export function CandidateExam({
           {!recorder.state.cameraActive && !recorder.state.screenActive && !initialStreams && state.attempt.status === "IN_PROGRESS" && (
             <div className="warning" style={{ marginBottom: 14 }}>
               <div>برای ادامه آزمون، به دلیل بارگذاری مجدد صفحه باید ضبط دوربین و صفحه‌نمایش دوباره فعال شود.</div>
-              <button className="btn primary" style={{ marginTop: 10 }} onClick={() => void recorder.startFromUserGesture()}>فعال‌سازی ضبط و ادامه</button>
+              <button className="btn primary" style={{ marginTop: 10 }} onClick={() => void (async () => {
+                await recorder.startFromUserGesture();
+                await load();
+              })()}>فعال‌سازی ضبط و ادامه</button>
             </div>
           )}
 
-          {recorder.notice && (
+          {(recorder.notice || state.attempt.paused_at) && (
             <div className="warning" style={{ marginBottom: 14 }}>
-              <div>{recorder.notice}</div>
-              <div className="actions" style={{ marginTop: 10 }}>
-                {!recorder.state.screenActive && <button className="btn secondary" onClick={() => void recorder.resume("SCREEN")}>بازگردانی صفحه‌نمایش</button>}
-                {!recorder.state.cameraActive && <button className="btn secondary" onClick={() => void recorder.resume("CAMERA")}>بازگردانی دوربین</button>}
-              </div>
+              <div>{recorder.notice || "ضبط آزمون متوقف شده است. تایمر و ثبت پاسخ‌های جدید تا فعال‌شدن هر دو ضبط متوقف می‌ماند."}</div>
+              {state.attempt.paused_at && <div style={{ marginTop: 6 }}>مهلت بازیابی تقریبی: {formatTime(pauseSecondsLeft)}</div>}
+              {state.attempt.paused_at && (
+                <div className="actions" style={{ marginTop: 10 }}>
+                  {!recorder.state.screenActive && <button className="btn secondary" onClick={() => void recorder.resume("SCREEN")}>بازگردانی صفحه‌نمایش</button>}
+                  {!recorder.state.cameraActive && <button className="btn secondary" onClick={() => void recorder.resume("CAMERA")}>بازگردانی دوربین</button>}
+                </div>
+              )}
             </div>
           )}
 

@@ -133,3 +133,24 @@ Unsupported questions return an explicit unsupported response and do not fabrica
 ### Candidate session boundary
 
 After successful identity verification, the backend sets an HttpOnly candidate session cookie bound to the attempt. Candidate attempt APIs require that cookie; the raw invitation token is not reused for every answer request.
+
+
+## Recording pause and candidate sessions
+
+- Candidate attempt responses include `paused_at` (nullable). When populated, the server has paused answer acceptance and the candidate countdown is frozen.
+- `PUT /api/v1/candidate/attempts/{attempt_id}/answers/{question_id}` returns HTTP 409 with error code `RECORDING_PAUSED` while the attempt is paused.
+- `POST /api/v1/candidate/attempts/{attempt_id}/events` accepts recording interruption and recovery events. The server timestamps interruptions/recovery and computes the recovered pause duration.
+- A pause that reaches 120 seconds transitions the attempt to `INTERRUPTED`; expiry is evaluated on the next candidate or HR request.
+- Candidate cookies include a signed session ID. A recent active session blocks another browser with `CONCURRENT_SESSION`; a replaced browser receives `SESSION_REPLACED`.
+- `POST /api/v1/candidate/attempts/{attempt_id}/submit` remains permitted while paused and closes the pause.
+
+## HR Excel and AI reports
+
+- `GET /api/v1/hr/reports/excel?exam_id={exam_id}` exports the expanded FR-28 workbook, with question-answer columns, Tehran-local timestamps, recording gaps and HR decisions.
+- `POST /api/v1/hr/attempts/{attempt_id}/ai-summary` sends only event type, Tehran-local time and duration to the optional AI provider. Event metadata is excluded.
+- `POST /api/v1/hr/reports/query` supports the existing four report intents and returns computed results with a Persian answer or deterministic fallback.
+
+
+## HR dashboard summary
+
+- `GET /api/v1/hr/dashboard/summary` returns the number of published exams, candidate registrations, completed attempts, and finalized attempts awaiting an HR decision.

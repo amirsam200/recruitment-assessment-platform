@@ -181,11 +181,11 @@ export default function ExamDetailsPage() {
         <div className="exam-validity-grid">
           <div className="exam-validity-item">
             <span className="exam-validity-icon">◷</span>
-            <div><span className="exam-validity-label">شروع اعتبار لینک</span><strong>{new Date(exam.link_start_at).toLocaleString("fa-IR")}</strong></div>
+            <div><span className="exam-validity-label">شروع اعتبار لینک</span><strong>{new Date(exam.link_start_at).toLocaleString("fa-IR", { timeZone: "Asia/Tehran" })}</strong></div>
           </div>
           <div className="exam-validity-item">
             <span className="exam-validity-icon">◷</span>
-            <div><span className="exam-validity-label">پایان اعتبار لینک</span><strong>{new Date(exam.link_end_at).toLocaleString("fa-IR")}</strong></div>
+            <div><span className="exam-validity-label">پایان اعتبار لینک</span><strong>{new Date(exam.link_end_at).toLocaleString("fa-IR", { timeZone: "Asia/Tehran" })}</strong></div>
           </div>
         </div>
 

@@ -218,6 +218,7 @@ class CandidateAttemptOut(APIModel):
     status: AttemptStatus
     started_at: datetime | None
     deadline_at: datetime | None
+    paused_at: datetime | None = None
     finished_at: datetime | None
     current_question_index: int
 
@@ -229,6 +230,7 @@ class AttemptOut(APIModel):
     status: AttemptStatus
     started_at: datetime | None
     deadline_at: datetime | None
+    paused_at: datetime | None = None
     finished_at: datetime | None
     current_question_index: int
     score: Decimal | None
@@ -342,4 +344,5 @@ class AIQueryOut(BaseModel):
     intent: str | None = None
     result: dict | None = None
     answer: str | None = None
+    answer_source: str | None = None
     reason: str | None = None

@@ -31,6 +31,8 @@ export function useAttemptRecorder(attemptId: string, enabled: boolean, initialS
   const finishing = useRef<Record<RecordingType, Set<Promise<void>>>>({ CAMERA: new Set(), SCREEN: new Set() });
   const streams = useRef<StreamPair | null>(null);
   const interruptionStarted = useRef<Record<RecordingType, number | null>>({ CAMERA: null, SCREEN: null });
+  const pendingInterruptionEvents = useRef<Record<RecordingType, EventType | null>>({ CAMERA: null, SCREEN: null });
+  const initialStreamsStarted = useRef(false);
 
   const flushSession = useCallback(async (type: RecordingType, session: RecordingSession): Promise<void> => {
     if (session.uploading) {
@@ -60,11 +62,12 @@ export function useAttemptRecorder(attemptId: string, enabled: boolean, initialS
     if (session.queue.length > 0) await flushSession(type, session);
   }, []);
 
-  const logEvent = useCallback(async (type: EventType, durationMs?: number) => {
+  const logEvent = useCallback(async (type: EventType, durationMs?: number): Promise<boolean> => {
     try {
       await api.createEvent(attemptId, type, durationMs);
+      return true;
     } catch {
-      // Event logging is secondary to answer persistence. Keep the exam usable.
+      return false;
     }
   }, [attemptId]);
 
@@ -110,7 +113,15 @@ export function useAttemptRecorder(attemptId: string, enabled: boolean, initialS
   const startOne = useCallback(async (type: RecordingType, stream: MediaStream) => {
     const started = await api.startRecording(attemptId, type);
     const mimeType = pickMimeType();
-    const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+    let recorder: MediaRecorder;
+    try {
+      recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+    } catch (error) {
+      // Do not leave an orphan server-side segment if the browser cannot create
+      // the MediaRecorder after the API has already opened the segment.
+      await api.completeRecording(started.recording_id).catch(() => undefined);
+      throw error;
+    }
     let resolveStopped!: () => void;
     const stopped = new Promise<void>((resolve) => { resolveStopped = resolve; });
     const session: RecordingSession = {
@@ -145,7 +156,15 @@ export function useAttemptRecorder(attemptId: string, enabled: boolean, initialS
     track?.addEventListener("ended", () => {
       interruptionStarted.current[type] = Date.now();
       setNotice(`${type === "SCREEN" ? "اشتراک‌گذاری صفحه" : "دوربین"} متوقف شد. حداکثر ۱۲۰ ثانیه برای بازگشت فرصت دارید.`);
-      void logEvent(type === "SCREEN" ? "SCREEN_INTERRUPTED" : "CAMERA_INTERRUPTED");
+      const interruptionEvent: EventType = type === "SCREEN" ? "SCREEN_INTERRUPTED" : "CAMERA_INTERRUPTED";
+      pendingInterruptionEvents.current[type] = interruptionEvent;
+      void logEvent(interruptionEvent).then((saved) => {
+        if (saved && pendingInterruptionEvents.current[type] === interruptionEvent) {
+          pendingInterruptionEvents.current[type] = null;
+        } else if (!saved) {
+          setError("ثبت قطع ضبط در سرور انجام نشد؛ پس از اتصال دوباره تلاش می‌شود.");
+        }
+      });
       setState((old) => ({ ...old, [`${type === "SCREEN" ? "screen" : "camera"}Active`]: false }));
       // Every interruption closes its own segment. A later resume creates a
       // new session and cannot overwrite the previous segment's recording ID.
@@ -177,26 +196,51 @@ export function useAttemptRecorder(attemptId: string, enabled: boolean, initialS
   }, [acquire, startWithStreams]);
 
   const resume = useCallback(async (type: RecordingType) => {
+    const previousStreams = streams.current;
+    let newStream: MediaStream | null = null;
     try {
-      const newStream = type === "SCREEN"
+      newStream = type === "SCREEN"
         ? await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false })
         : await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
       if (type === "SCREEN") streams.current = { camera: streams.current?.camera ?? newStream, screen: newStream };
       else streams.current = { camera: newStream, screen: streams.current?.screen ?? newStream };
-      const startedAt = interruptionStarted.current[type];
-      const durationMs = startedAt ? Date.now() - startedAt : undefined;
       interruptionStarted.current[type] = null;
-      setNotice("");
+      const pendingEvent = pendingInterruptionEvents.current[type];
+      if (pendingEvent) {
+        const saved = await logEvent(pendingEvent);
+        if (!saved) {
+          newStream.getTracks().forEach((track) => track.stop());
+          throw new Error("ثبت وقفه در سرور ناموفق بود.");
+        }
+        pendingInterruptionEvents.current[type] = null;
+      }
+      // Wait for the interrupted segment's final chunk and completion request
+      // before opening its replacement segment.
+      await Promise.all([...finishing.current[type]]);
       await startOne(type, newStream);
-      await logEvent("RECORDING_RESUMED", durationMs);
+
+      // A single resumed stream must not clear a pause if the other stream is
+      // still interrupted. The server closes the pause only after this event.
+      const cameraLive = !!streams.current?.camera.getVideoTracks().some((track) => track.readyState === "live");
+      const screenLive = !!streams.current?.screen.getVideoTracks().some((track) => track.readyState === "live");
+      if (cameraLive && screenLive) {
+        setNotice("");
+      } else {
+        setNotice("برای ادامه آزمون، هر دو ضبط دوربین و صفحه‌نمایش باید فعال باشند.");
+      }
     } catch {
-      setError(`بازگشت ${type === "SCREEN" ? "صفحه‌نمایش" : "دوربین"} انجام نشد.`);
+      newStream?.getTracks().forEach((track) => track.stop());
+      streams.current = previousStreams;
+      setError(`بازگشت ${type === "SCREEN" ? "صفحه‌نمایش" : "دوربین"} انجام نشد. ابتدا اتصال شبکه و مجوز ضبط را بررسی کنید.`);
     }
   }, [logEvent, startOne]);
 
   useEffect(() => {
-    if (!enabled || !initialStreams) return;
-    void startWithStreams(initialStreams).catch(() => setError("فعال‌سازی ضبط انجام نشد. لطفاً مجوزهای مرورگر را بررسی کنید."));
+    if (!enabled || !initialStreams || initialStreamsStarted.current) return;
+    initialStreamsStarted.current = true;
+    void (async () => {
+      await startWithStreams(initialStreams);
+    })().catch(() => setError("فعال‌سازی ضبط انجام نشد. لطفاً مجوزهای مرورگر را بررسی کنید."));
   }, [enabled, initialStreams, startWithStreams]);
 
   useEffect(() => {
@@ -216,7 +260,8 @@ export function useAttemptRecorder(attemptId: string, enabled: boolean, initialS
         const startedAt = interruptionStarted.current[type];
         if (startedAt && Date.now() - startedAt >= 120000) {
           interruptionStarted.current[type] = null;
-          void logEvent(type === "SCREEN" ? "SCREEN_INTERRUPTED" : "CAMERA_INTERRUPTED", Date.now() - startedAt);
+          // CandidateExam polls the server every five seconds; that request
+          // applies the authoritative pause deadline without duplicating events.
           setError(`${type === "SCREEN" ? "ضبط صفحه‌نمایش" : "ضبط دوربین"} بیش از ۱۲۰ ثانیه قطع بوده است. آزمون در وضعیت Interrupted قرار می‌گیرد.`);
         }
       }
@@ -225,17 +270,24 @@ export function useAttemptRecorder(attemptId: string, enabled: boolean, initialS
   }, [logEvent]);
 
   const stopAndCompleteAll = useCallback(async () => {
-    await Promise.all([
-      stopOne("SCREEN", true),
-      stopOne("CAMERA", true),
-    ]);
-    // Also wait for segments that were already being finalized after an
-    // interruption before allowing the attempt submission request to proceed.
-    await Promise.all(
-      (["CAMERA", "SCREEN"] as RecordingType[]).flatMap((type) => [...finishing.current[type]])
-    );
-    streams.current?.camera.getTracks().forEach((track) => track.stop());
-    streams.current?.screen.getTracks().forEach((track) => track.stop());
+    try {
+      await Promise.all([
+        stopOne("SCREEN", true),
+        stopOne("CAMERA", true),
+      ]);
+      // Also wait for segments that were already being finalized after an
+      // interruption before allowing the attempt submission request to proceed.
+      await Promise.all(
+        (["CAMERA", "SCREEN"] as RecordingType[]).flatMap((type) => [...finishing.current[type]])
+      );
+    } finally {
+      // Never leave camera/screen capture running after submission or a lost session,
+      // even when an upload/finalization failed.
+      streams.current?.camera.getTracks().forEach((track) => track.stop());
+      streams.current?.screen.getTracks().forEach((track) => track.stop());
+      streams.current = null;
+      setState((old) => ({ ...old, cameraActive: false, screenActive: false }));
+    }
   }, [stopOne]);
 
   return { state, notice, error, startFromUserGesture, resume, stopAndCompleteAll };

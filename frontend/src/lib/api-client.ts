@@ -10,6 +10,7 @@ import type {
   RecordingOut,
   RecordingStartResponse,
   RecordingType,
+  HRDashboardSummary,
 } from "@/types/api";
 
 import type {
@@ -106,6 +107,9 @@ export const api = {
   // HR Exams
   getExams: () =>
     request<Exam[]>("/exams"),
+
+  getDashboardSummary: () =>
+    request<HRDashboardSummary>("/hr/dashboard/summary"),
 
   getExam: (examId: string) =>
     request<ExamDetail>(`/exams/${encodeURIComponent(examId)}`),

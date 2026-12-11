@@ -179,6 +179,9 @@ class Attempt(Base):
 
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     deadline_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    active_session_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    session_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     current_question_index: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

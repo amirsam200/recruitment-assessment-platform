@@ -69,30 +69,48 @@ def _sign(payload: bytes) -> str:
     return hmac.new(secret, payload, hashlib.sha256).hexdigest()
 
 
-def create_signed_session(subject: UUID | str, ttl_seconds: int) -> str:
+def create_signed_session(subject: UUID | str, ttl_seconds: int, sid: str | None = None) -> str:
     payload = {
         "sub": str(subject),
         "exp": int(time.time()) + ttl_seconds,
         "jti": secrets.token_urlsafe(8),
     }
+    if sid is not None:
+        payload["sid"] = sid
     raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
     encoded = base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
     return f"{encoded}.{_sign(encoded.encode('ascii'))}"
 
 
-def verify_signed_session(token: str | None) -> UUID | None:
+def _read_signed_payload(token: str | None) -> dict | None:
     if not token or len(token) > 4096 or "." not in token:
         return None
-
     try:
         encoded, signature = token.rsplit(".", 1)
         if not hmac.compare_digest(_sign(encoded.encode("ascii")), signature):
             return None
-
         padded = encoded + "=" * (-len(encoded) % 4)
         payload = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")))
         if int(payload["exp"]) < int(time.time()):
             return None
-        return UUID(payload["sub"])
+        UUID(payload["sub"])
+        return payload
     except (ValueError, KeyError, TypeError, UnicodeError, json.JSONDecodeError):
         return None
+
+
+def verify_signed_session(token: str | None) -> UUID | None:
+    payload = _read_signed_payload(token)
+    return UUID(payload["sub"]) if payload else None
+
+
+def verify_candidate_session(token: str | None) -> tuple[UUID, str | None] | None:
+    payload = _read_signed_payload(token)
+    if not payload:
+        return None
+    sid = payload.get("sid")
+    return UUID(payload["sub"]), sid if isinstance(sid, str) else None
+
+
+def new_session_id() -> str:
+    return secrets.token_urlsafe(16)

@@ -11,6 +11,7 @@ from sqlalchemy.orm import selectinload
 from ..enums import AttemptStatus, RecordingStatus
 from ..errors import api_error
 from ..models import Answer, Attempt, AttemptQuestion, Question, Recording
+from .recording_pause import expiry_status
 
 
 def utcnow() -> datetime:
@@ -93,7 +94,28 @@ async def finalize_attempt(
 
 
 async def expire_if_needed(db: AsyncSession, attempt: Attempt) -> Attempt:
-    if attempt.status == AttemptStatus.IN_PROGRESS and attempt.deadline_at and utcnow() >= attempt.deadline_at:
-        await finalize_attempt(db, attempt, AttemptStatus.TIMED_OUT)
+    # Serialize lazy expiry against answer, pause/resume and submit transitions.
+    locked = await db.scalar(
+        select(Attempt)
+        .where(Attempt.id == attempt.id)
+        .options(
+            selectinload(Attempt.attempt_questions).selectinload(AttemptQuestion.question).selectinload(Question.options),
+            selectinload(Attempt.answers),
+            selectinload(Attempt.recordings),
+            selectinload(Attempt.events),
+            selectinload(Attempt.decision),
+            selectinload(Attempt.candidate),
+            selectinload(Attempt.exam),
+        )
+        .execution_options(populate_existing=True)
+        .with_for_update()
+    )
+    attempt = locked or attempt
+    expired = expiry_status(attempt, utcnow())
+    if expired:
+        final_status, finished_at = expired
+        await finalize_attempt(db, attempt, final_status, now=finished_at)
+        if final_status == AttemptStatus.INTERRUPTED:
+            attempt.recording_status = RecordingStatus.INCOMPLETE
         await db.commit()
     return attempt

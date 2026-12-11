@@ -7,11 +7,11 @@ import type { AttemptDetailOut, AttemptStatus, EventType, HRDecisionValue, Recor
 import type { ExamDetail } from "@/types/hr";
 
 const statuses: Record<AttemptStatus,string> = { NOT_STARTED:"شروع‌نشده", IN_PROGRESS:"در حال انجام", SUBMITTED:"تحویل‌شده", TIMED_OUT:"اتمام زمان", INTERRUPTED:"قطع‌شده", CANCELLED:"لغوشده" };
-const events: Record<EventType,string> = { TAB_HIDDEN:"خروج از تب آزمون",TAB_VISIBLE:"بازگشت به تب آزمون",COPY:"کپی متن",PASTE:"چسباندن متن",CUT:"برش متن",IDLE_STARTED:"شروع عدم فعالیت",IDLE_ENDED:"پایان عدم فعالیت",FULLSCREEN_EXIT:"خروج از تمام‌صفحه",CAMERA_INTERRUPTED:"قطع دوربین",SCREEN_INTERRUPTED:"قطع اشتراک صفحه",RECORDING_RESUMED:"ازسرگیری ضبط",NETWORK_OFFLINE:"قطع شبکه",NETWORK_ONLINE:"اتصال مجدد شبکه" };
+const events: Record<EventType,string> = { TAB_HIDDEN:"خروج از تب آزمون",TAB_VISIBLE:"بازگشت به تب آزمون",COPY:"کپی متن",PASTE:"چسباندن متن",CUT:"برش متن",IDLE_STARTED:"شروع عدم فعالیت",IDLE_ENDED:"پایان عدم فعالیت",FULLSCREEN_EXIT:"خروج از تمام‌صفحه",CAMERA_INTERRUPTED:"قطع دوربین",SCREEN_INTERRUPTED:"قطع اشتراک صفحه",RECORDING_RESUMED:"ازسرگیری ضبط",NETWORK_OFFLINE:"قطع شبکه",NETWORK_ONLINE:"اتصال مجدد شبکه",REENTERED:"ورود مجدد داوطلب",CONCURRENT_SESSION_BLOCKED:"تلاش برای ورود هم‌زمان" };
 const decisions: Record<HRDecisionValue,string> = { ACCEPT:"تأیید داوطلب", REJECT:"رد داوطلب", NEEDS_REVIEW:"نیازمند بررسی بیشتر" };
 const recordingTypes: Record<RecordingType,string> = { CAMERA:"دوربین", SCREEN:"صفحه‌نمایش" };
 const recordingStatuses: Record<string,string> = { RECORDING:"در حال ضبط", COMPLETE:"کامل", INCOMPLETE:"ناقص", INTERRUPTED:"قطع‌شده" };
-const date = (v:string|null|undefined) => v ? new Intl.DateTimeFormat("fa-IR",{dateStyle:"medium",timeStyle:"short"}).format(new Date(v)) : "ثبت نشده";
+const date = (v:string|null|undefined) => v ? new Intl.DateTimeFormat("fa-IR",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Tehran"}).format(new Date(v)) : "ثبت نشده";
 const score = (v:string|number|null) => v == null ? "محاسبه نشده" : new Intl.NumberFormat("fa-IR",{maximumFractionDigits:2}).format(Number(v));
 const canDecide = (s:AttemptStatus) => ["SUBMITTED","TIMED_OUT","INTERRUPTED"].includes(s);
 const statusTone = (s:AttemptStatus) => s==="SUBMITTED" ? "good" : s==="TIMED_OUT"||s==="INTERRUPTED" ? "warn" : s==="IN_PROGRESS" ? "live" : "neutral";

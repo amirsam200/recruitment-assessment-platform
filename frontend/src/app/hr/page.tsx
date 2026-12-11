@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, ApiError } from "@/lib/api-client";
 import type { Exam } from "@/types/hr";
+import type { HRDashboardSummary } from "@/types/api";
 
 const statusLabels: Record<Exam["status"], string> = {
   CREATED: "پیش‌نویس",
@@ -14,6 +15,7 @@ const statusLabels: Record<Exam["status"], string> = {
 export default function HRDashboardPage() {
   const router = useRouter();
   const [exams, setExams] = useState<Exam[]>([]);
+  const [summary, setSummary] = useState<HRDashboardSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -21,7 +23,9 @@ export default function HRDashboardPage() {
     setLoading(true);
     setError("");
     try {
-      setExams(await api.getExams());
+      const [examRows, dashboardSummary] = await Promise.all([api.getExams(), api.getDashboardSummary()]);
+      setExams(examRows);
+      setSummary(dashboardSummary);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         router.replace("/login");
@@ -35,9 +39,6 @@ export default function HRDashboardPage() {
 
   useEffect(() => { void loadExams(); }, [loadExams]);
 
-  const publishedCount = exams.filter((exam) => exam.status === "PUBLISHED").length;
-  const draftCount = exams.filter((exam) => exam.status === "CREATED").length;
-  const cancelledCount = exams.filter((exam) => exam.status === "CANCELLED").length;
 
   return (
     <div className="hr-dashboard stack">
@@ -45,33 +46,33 @@ export default function HRDashboardPage() {
         <div>
           <span className="eyebrow">مرکز کنترل استخدام</span>
           <h1 className="title">داشبورد منابع انسانی</h1>
-          <p className="subtitle">نمای کلی آزمون‌ها و وضعیت انتشار آن‌ها</p>
+          <p className="subtitle">نمای عملیاتی آزمون‌ها، داوطلبان و تصمیم‌های منابع انسانی</p>
         </div>
         <button className="btn primary hr-create-button" onClick={() => router.push("/hr/exams/new")}>
           <span aria-hidden="true">＋</span> ایجاد آزمون جدید
         </button>
       </section>
 
-      <section className="hr-stat-grid" aria-label="آمار آزمون‌ها">
+      <section className="hr-stat-grid" aria-label="آمار عملیاتی">
         <article className="hr-stat-card">
-          <div className="hr-stat-top"><span className="hr-stat-icon neutral">▤</span><span className="hr-stat-label">کل آزمون‌ها</span></div>
-          <strong>{loading ? "…" : exams.length.toLocaleString("fa-IR")}</strong>
-          <span className="hr-stat-caption">تمام آزمون‌های ثبت‌شده</span>
+          <div className="hr-stat-top"><span className="hr-stat-icon green">◉</span><span className="hr-stat-label">آزمون‌های فعال</span></div>
+          <strong className="green-text">{loading ? "…" : (summary?.active_exams ?? 0).toLocaleString("fa-IR")}</strong>
+          <span className="hr-stat-caption">آزمون‌های منتشرشده و آماده پذیرش</span>
         </article>
         <article className="hr-stat-card">
-          <div className="hr-stat-top"><span className="hr-stat-icon green">✓</span><span className="hr-stat-label">آزمون‌های منتشرشده</span></div>
-          <strong className="green-text">{loading ? "…" : publishedCount.toLocaleString("fa-IR")}</strong>
-          <span className="hr-stat-caption">آماده پذیرش داوطلب</span>
+          <div className="hr-stat-top"><span className="hr-stat-icon neutral">♙</span><span className="hr-stat-label">کل داوطلبان</span></div>
+          <strong>{loading ? "…" : (summary?.total_candidates ?? 0).toLocaleString("fa-IR")}</strong>
+          <span className="hr-stat-caption">ثبت‌شده در تمام آزمون‌ها</span>
         </article>
         <article className="hr-stat-card">
-          <div className="hr-stat-top"><span className="hr-stat-icon red">✎</span><span className="hr-stat-label">پیش‌نویس‌ها</span></div>
-          <strong className="red-text">{loading ? "…" : draftCount.toLocaleString("fa-IR")}</strong>
-          <span className="hr-stat-caption">در انتظار تکمیل و انتشار</span>
+          <div className="hr-stat-top"><span className="hr-stat-icon neutral">✓</span><span className="hr-stat-label">تلاش‌های تکمیل‌شده</span></div>
+          <strong>{loading ? "…" : (summary?.completed_attempts ?? 0).toLocaleString("fa-IR")}</strong>
+          <span className="hr-stat-caption">تحویل‌شده، پایان‌یافته یا قطع‌شده</span>
         </article>
         <article className="hr-stat-card">
-          <div className="hr-stat-top"><span className="hr-stat-icon muted-icon">−</span><span className="hr-stat-label">آزمون‌های لغوشده</span></div>
-          <strong>{loading ? "…" : cancelledCount.toLocaleString("fa-IR")}</strong>
-          <span className="hr-stat-caption">از چرخه انتشار خارج شده</span>
+          <div className="hr-stat-top"><span className="hr-stat-icon red">◷</span><span className="hr-stat-label">تصمیم‌های در انتظار</span></div>
+          <strong className="red-text">{loading ? "…" : (summary?.pending_decisions ?? 0).toLocaleString("fa-IR")}</strong>
+          <span className="hr-stat-caption">نیازمند بررسی و تصمیم HR</span>
         </article>
       </section>
 
@@ -102,8 +103,8 @@ export default function HRDashboardPage() {
                     <td><strong className="hr-exam-title">{exam.title}</strong></td>
                     <td className="nowrap">{exam.duration_minutes.toLocaleString("fa-IR")} دقیقه</td>
                     <td><span className={exam.status === "PUBLISHED" ? "pill ok" : exam.status === "CANCELLED" ? "pill bad" : "pill"}>{statusLabels[exam.status] ?? exam.status}</span></td>
-                    <td className="nowrap">{new Date(exam.link_start_at).toLocaleString("fa-IR")}</td>
-                    <td className="nowrap">{new Date(exam.link_end_at).toLocaleString("fa-IR")}</td>
+                    <td className="nowrap">{new Date(exam.link_start_at).toLocaleString("fa-IR", { timeZone: "Asia/Tehran" })}</td>
+                    <td className="nowrap">{new Date(exam.link_end_at).toLocaleString("fa-IR", { timeZone: "Asia/Tehran" })}</td>
                     <td><button className="btn secondary hr-manage-button" onClick={() => router.push(`/hr/exams/${exam.id}`)}>مدیریت آزمون <span aria-hidden="true">←</span></button></td>
                   </tr>
                 ))}</tbody>
