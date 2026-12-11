@@ -1,8 +1,10 @@
-
-from uuid import uuid4
+from io import BytesIO
 from pathlib import Path
+from uuid import uuid4
+import warnings
 
 from fastapi import APIRouter, Depends, File, UploadFile, status
+from PIL import Image, UnidentifiedImageError
 
 from ...config import get_settings
 from ...dependencies import get_current_hr
@@ -13,12 +15,10 @@ from ...models import HRUser
 router = APIRouter(prefix="/hr/images", tags=["hr-images"])
 
 MAX_IMAGE_SIZE = 5 * 1024 * 1024
-
-# Validate the actual file content, not only its extension or MIME header.
-IMAGE_SIGNATURES = {
-    "jpeg": (b"\xff\xd8\xff", ".jpg"),
-    "png": (b"\x89PNG\r\n\x1a\n", ".png"),
-    "webp": (b"RIFF", ".webp"),
+IMAGE_FORMATS = {
+    "JPEG": ".jpg",
+    "PNG": ".png",
+    "WEBP": ".webp",
 }
 
 
@@ -44,19 +44,29 @@ async def upload_image(
             status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
         )
 
-    extension = None
+    image_format = None
+    try:
+        # Treat Pillow's decompression-bomb warning as a rejection as well.
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            with Image.open(BytesIO(content)) as image:
+                image_format = image.format
+                image.verify()
+    except (
+        UnidentifiedImageError,
+        OSError,
+        SyntaxError,
+        ValueError,
+        Image.DecompressionBombError,
+        Image.DecompressionBombWarning,
+    ):
+        image_format = None
 
-    for image_type, (signature, ext) in IMAGE_SIGNATURES.items():
-        if content.startswith(signature):
-            if image_type == "webp" and content[8:12] != b"WEBP":
-                continue
-            extension = ext
-            break
-
+    extension = IMAGE_FORMATS.get(image_format or "")
     if extension is None:
         raise api_error(
             "INVALID_IMAGE_FORMAT",
-            "Only JPEG, PNG, and WebP images are allowed.",
+            "Only valid JPEG, PNG, and WebP images are allowed.",
             status.HTTP_400_BAD_REQUEST,
         )
 

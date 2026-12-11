@@ -43,6 +43,17 @@ export interface AttemptOut {
   recording_status: string | null;
 }
 
+export interface CandidateAttemptOut {
+  id: string;
+  exam_id: string;
+  candidate_id: string;
+  status: AttemptStatus;
+  started_at: string | null;
+  deadline_at: string | null;
+  finished_at: string | null;
+  current_question_index: number;
+}
+
 export interface OptionOut {
   id: string;
   text: string;
@@ -70,7 +81,7 @@ export interface AnswerOut {
 }
 
 export interface AttemptStateOut {
-  attempt: AttemptOut;
+  attempt: CandidateAttemptOut;
   current_question: AttemptQuestionOut | null;
   answers: AnswerOut[];
 }

@@ -1,5 +1,6 @@
 import type {
   AttemptStateOut,
+  CandidateAttemptOut,
   AttemptListItemOut,
   AttemptDetailOut,
   HRDecisionRequest,
@@ -190,7 +191,7 @@ export const api = {
     ),
 
   startAttempt: (token: string, preflight: { browser_supported: boolean; camera_granted: boolean; screen_granted: boolean }) =>
-    request<import("@/types/api").AttemptOut>(`/candidate-links/${encodeURIComponent(token)}/start`, {
+    request<CandidateAttemptOut>(`/candidate-links/${encodeURIComponent(token)}/start`, {
       method: "POST",
       body: JSON.stringify({ preflight }),
     }),
