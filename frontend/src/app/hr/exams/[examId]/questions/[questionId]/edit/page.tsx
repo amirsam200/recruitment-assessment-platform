@@ -5,6 +5,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { api, ApiError, getImageUrl } from "@/lib/api-client";
 import type { ExamDetail, Question, QuestionUpdate } from "@/types/hr";
+import { BrandLogo } from "@/components/brand-logo";
 
 export default function EditQuestionPage() {
   const params = useParams<{
@@ -341,21 +342,13 @@ export default function EditQuestionPage() {
   }
 
   return (
-    <div className="page">
-      <div className="container">
-        <div className="card stack">
-          <div>
-            <h1 className="title">ویرایش سؤال</h1>
-            <p className="subtitle">
-              آزمون: {exam.title}
-            </p>
-            <p className="muted">
-              متن سؤال، گزینه‌ها و پاسخ صحیح را ویرایش کنید.
-            </p>
-          </div>
+    <main className="page admin-form-page">
+      <div className="container admin-form-container">
+        <div className="card stack admin-form-card">
+          <div className="admin-form-topbar"><BrandLogo /><button type="button" className="btn secondary" onClick={() => router.push(`/hr/exams/${examId}`)}>بازگشت به آزمون</button></div><section className="admin-form-hero"><div className="admin-form-hero-mark">✎</div><div><span className="eyebrow">طراحی محتوای آزمون</span><h1>ویرایش سؤال</h1><p>آزمون: {exam.title}</p><p>متن، بارم، گزینه‌ها و پاسخ صحیح را در این بخش تنظیم کنید.</p></div><span className="admin-form-step">ویرایش محتوا</span></section>
 
-          <form onSubmit={handleSubmit} className="stack">
-            <div className="field">
+          <form onSubmit={handleSubmit} className="stack admin-form">
+            <div className="field admin-form-field">
               <label htmlFor="questionText">متن سؤال</label>
               <textarea
                 id="questionText"
@@ -375,7 +368,7 @@ export default function EditQuestionPage() {
               />
             </div>
 
-            <div className="field">
+            <div className="field admin-form-field">
               <label htmlFor="questionImage">
                 تصویر سؤال (اختیاری)
               </label>
@@ -401,7 +394,7 @@ export default function EditQuestionPage() {
               )}
 
               {imageUrl && (
-                <div className="notice stack" style={{ gap: 10 }}>
+                <div className="notice stack admin-option-card" style={{ gap: 10 }}>
                   <img
                     src={getImageUrl(imageUrl) ?? ""}
                     alt="پیش‌نمایش تصویر سؤال"
@@ -425,7 +418,7 @@ export default function EditQuestionPage() {
               )}
             </div>
 
-            <div className="field">
+            <div className="field admin-form-field">
               <label htmlFor="score">امتیاز سؤال</label>
               <input
                 id="score"
@@ -439,7 +432,7 @@ export default function EditQuestionPage() {
               />
             </div>
 
-            <div className="stack">
+            <div className="stack admin-options-section">
               <div
                 style={{
                   display: "flex",
@@ -468,7 +461,7 @@ export default function EditQuestionPage() {
               {options.map((option, index) => (
                 <div
                   key={index}
-                  className="notice stack"
+                  className="notice stack admin-option-card"
                   style={{ gap: 10 }}
                 >
                   <div
@@ -508,7 +501,7 @@ export default function EditQuestionPage() {
                     }}
                   />
 
-                  <div className="field">
+                  <div className="field admin-form-field">
                     <label htmlFor={`optionImage-${index}`}>
                       تصویر گزینه {index + 1} (اختیاری)
                     </label>
@@ -610,6 +603,6 @@ export default function EditQuestionPage() {
           </form>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

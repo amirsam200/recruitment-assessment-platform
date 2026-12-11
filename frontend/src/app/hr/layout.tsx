@@ -4,6 +4,7 @@
 import { ReactNode, useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { api, ApiError } from "@/lib/api-client";
+import { HrWorkspaceShell } from "@/components/hr-workspace-shell";
 
 export default function HRLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
@@ -76,5 +77,5 @@ export default function HRLayout({ children }: { children: ReactNode }) {
     );
   }
 
-  return <>{children}</>;
+  return <HrWorkspaceShell>{children}</HrWorkspaceShell>;
 }

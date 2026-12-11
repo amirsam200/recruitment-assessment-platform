@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, getImageUrl } from "@/lib/api-client";
 import { useAttemptRecorder } from "@/components/candidate/useAttemptRecorder";
+import { BrandLogo } from "@/components/brand-logo";
 import type { AttemptStateOut } from "@/types/api";
 
 function formatTime(seconds: number) {
@@ -124,26 +125,37 @@ export function CandidateExam({
   const answered = state?.answers.length ?? 0;
   const totalQuestions = Math.max(answered + (current ? 1 : 0), state?.attempt.current_question_index ?? 1);
 
-  if (loading) return <div className="page"><div className="container card">در حال بارگذاری آزمون...</div></div>;
-  if (!state) return <div className="page"><div className="container card stack"><div className="error">{error || "آزمون در دسترس نیست."}</div></div></div>;
+  if (loading) return <div className="candidate-exam-page"><div className="container card">در حال بارگذاری آزمون...</div></div>;
+  if (!state) return (
+    <div className="candidate-exam-page">
+      <div className="candidate-exam-shell">
+        <header className="candidate-exam-topbar"><BrandLogo compact /></header>
+        <div className="candidate-exam-panel"><div className="error">{error || "آزمون در دسترس نیست."}</div></div>
+      </div>
+    </div>
+  );
 
   if (state.attempt.status !== "IN_PROGRESS") {
     return (
-      <div className="page">
-        <div className="container card stack">
-          <h1 className="title">آزمون پایان یافت</h1>
-          <div className="success">وضعیت نهایی: {state.attempt.status}</div>
-          <p className="subtitle">پاسخ‌ها و نتیجه در سمت سرور ثبت شده‌اند. این صفحه قابل ادامه دادن نیست.</p>
+      <div className="candidate-exam-page">
+        <div className="candidate-exam-shell">
+          <header className="candidate-exam-topbar"><BrandLogo compact /></header>
+          <div className="candidate-exam-panel">
+            <h1 className="title">آزمون پایان یافت</h1>
+            <div className="success">وضعیت نهایی: {state.attempt.status}</div>
+            <p className="subtitle">پاسخ‌ها و نتیجه در سمت سرور ثبت شده‌اند. این صفحه قابل ادامه دادن نیست.</p>
+          </div>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="page">
-      <div className="container">
-        <div className="card">
-          <div className="exam-header">
+    <div className="candidate-exam-page">
+      <div className="candidate-exam-shell">
+        <header className="candidate-exam-topbar"><BrandLogo compact /><span className="pill">محیط آزمون داوطلب</span></header>
+        <div className="candidate-exam-panel">
+          <div className="candidate-exam-statusbar">
             <div>
               <h1 className="title" style={{ fontSize: 22 }}>آزمون آنلاین</h1>
               <div className="status-row">
@@ -175,7 +187,7 @@ export function CandidateExam({
           {recorder.error && <div className="error" style={{ marginBottom: 14 }}>{recorder.error}</div>}
           {error && <div className="error" style={{ marginBottom: 14 }}>{error}</div>}
 
-          <div className="progress"><div style={{ width: `${Math.min(100, answered / Math.max(1, totalQuestions) * 100)}%` }} /></div>
+          <div className="candidate-question-progress"><div style={{ width: `${Math.min(100, answered / Math.max(1, totalQuestions) * 100)}%` }} /></div>
 
           {current ? (
             <div style={{ marginTop: 22 }}>
@@ -194,11 +206,11 @@ export function CandidateExam({
                   }}
                 />
               )}
-              <div className="options">
+              <div className="candidate-options-list">
                 {[...current.question.options].sort((a, b) => a.display_order - b.display_order).map((option, index) => (
                   <button
                     key={option.id}
-                    className={`option ${current.selected_option_id === option.id ? "selected" : ""}`}
+                    className={`candidate-answer-option ${current.selected_option_id === option.id ? "selected" : ""}`}
                     disabled={saving}
                     onClick={() => void choose(option.id)}
                     style={{

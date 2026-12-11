@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { api, ApiError } from "@/lib/api-client";
 import type { Candidate, CandidateCreate } from "@/types/hr";
@@ -10,64 +10,256 @@ export default function ExamCandidatesPage() {
   const router = useRouter();
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [linkCandidateId, setLinkCandidateId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [link, setLink] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [search, setSearch] = useState("");
   const [form, setForm] = useState<CandidateCreate>({ first_name: "", last_name: "", email: "", phone: "" });
 
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
-    try { setCandidates(await api.getCandidates(examId)); }
-    catch (e) {
+    try {
+      setCandidates(await api.getCandidates(examId));
+    } catch (e) {
       if (e instanceof ApiError && e.status === 401) { router.replace("/login"); return; }
       setError(e instanceof Error ? e.message : "دریافت فهرست داوطلبان ناموفق بود.");
-    } finally { setLoading(false); }
+    } finally {
+      setLoading(false);
+    }
   }, [examId, router]);
 
   useEffect(() => { void load(); }, [load]);
 
+  const filteredCandidates = useMemo(() => {
+    const term = search.trim().toLocaleLowerCase();
+    if (!term) return candidates;
+    return candidates.filter((candidate) =>
+      `${candidate.first_name} ${candidate.last_name} ${candidate.email ?? ""} ${candidate.phone ?? ""}`
+        .toLocaleLowerCase()
+        .includes(term)
+    );
+  }, [candidates, search]);
+
   async function addCandidate(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setBusy(true); setError(""); setLink("");
+    setSubmitting(true);
+    setError("");
+    setLink("");
+    setCopied(false);
     try {
-      await api.createCandidate(examId, { ...form, email: form.email?.trim() || null, phone: form.phone?.trim() || null });
+      await api.createCandidate(examId, {
+        ...form,
+        first_name: form.first_name.trim(),
+        last_name: form.last_name.trim(),
+        email: form.email?.trim() || null,
+        phone: form.phone?.trim() || null,
+      });
       setForm({ first_name: "", last_name: "", email: "", phone: "" });
       await load();
-    } catch (e) { setError(e instanceof Error ? e.message : "ثبت داوطلب ناموفق بود."); }
-    finally { setBusy(false); }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "ثبت داوطلب ناموفق بود.");
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   async function createLink(candidateId: string) {
-    setBusy(true); setError(""); setLink("");
+    setLinkCandidateId(candidateId);
+    setError("");
+    setLink("");
+    setCopied(false);
     try {
       const result = await api.createCandidateLink(examId, candidateId);
       setLink(result.url);
-    } catch (e) { setError(e instanceof Error ? e.message : "ساخت لینک ناموفق بود."); }
-    finally { setBusy(false); }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "ساخت لینک ناموفق بود.");
+    } finally {
+      setLinkCandidateId(null);
+    }
   }
 
-  return <div className="page"><div className="container stack">
-    <section className="card stack">
-      <div className="actions"><button className="btn secondary" onClick={() => router.push(`/hr/exams/${examId}`)}>بازگشت به آزمون</button></div>
-      <h1 className="title">مدیریت داوطلبان</h1>
-      <p className="muted">ثبت اطلاعات داوطلبان و تولید لینک اختصاصی آزمون</p>
-      <form className="stack" onSubmit={addCandidate}>
-        <div className="grid" style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:12}}>
-          <label>نام<input className="input" required value={form.first_name} onChange={e=>setForm(v=>({...v,first_name:e.target.value}))}/></label>
-          <label>نام خانوادگی<input className="input" required value={form.last_name} onChange={e=>setForm(v=>({...v,last_name:e.target.value}))}/></label>
-          <label>ایمیل<input className="input" type="email" value={form.email ?? ""} onChange={e=>setForm(v=>({...v,email:e.target.value}))}/></label>
-          <label>شماره تماس<input className="input" value={form.phone ?? ""} onChange={e=>setForm(v=>({...v,phone:e.target.value}))}/></label>
+  async function copyLink() {
+    if (!link) return;
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+    } catch {
+      setError("کپی خودکار انجام نشد. لینک را از کادر انتخاب و کپی کنید.");
+    }
+  }
+
+  return (
+    <div className="candidate-management-page stack">
+      <div className="candidate-page-heading">
+        <div>
+          <span className="eyebrow">مدیریت آزمون</span>
+          <h1 className="title">مدیریت داوطلبان</h1>
+          <p className="subtitle">ثبت اطلاعات افراد و ساخت لینک دعوت اختصاصی برای شرکت در آزمون</p>
         </div>
-        <p className="muted">ثبت ایمیل یا شماره تماس الزامی است.</p>
-        <button className="btn primary" disabled={busy || (!form.email?.trim() && !form.phone?.trim())}>{busy ? "در حال انجام..." : "ثبت داوطلب"}</button>
-      </form>
-      {error && <div className="error">{error}</div>}
-      {link && <div className="success stack"><strong>لینک اختصاصی ساخته شد</strong><input readOnly value={link}/><button type="button" className="btn secondary" onClick={()=>void navigator.clipboard.writeText(link)}>کپی لینک</button><small>با فشردن دوباره این دکمه، همین لینک فعال دوباره نمایش داده می‌شود و نیازی به ساخت لینک جدید نیست.</small></div>}
-    </section>
-    <section className="card stack">
-      <div className="actions" style={{justifyContent:"space-between"}}><h2>فهرست داوطلبان</h2><button className="btn secondary" onClick={()=>void load()} disabled={loading}>به‌روزرسانی</button></div>
-      {loading ? <p className="muted">در حال دریافت...</p> : candidates.length === 0 ? <div className="notice">هنوز داوطلبی ثبت نشده است.</div> : candidates.map(c=><div key={c.id} className="notice" style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,flexWrap:"wrap"}}><div><strong>{c.first_name} {c.last_name}</strong><div className="muted">{c.email || "بدون ایمیل"} · {c.phone || "بدون شماره تماس"}</div></div><button className="btn secondary" disabled={busy} onClick={()=>void createLink(c.id)}>مشاهده / کپی لینک دعوت</button></div>)}
-    </section>
-  </div></div>;
+        <button className="btn secondary candidate-back-button" onClick={() => router.push(`/hr/exams/${examId}`)}>
+          <span aria-hidden="true">→</span>
+          بازگشت به آزمون
+        </button>
+      </div>
+
+      {error && <div className="error" role="alert">{error}</div>}
+
+      <section className="card candidate-form-card">
+        <div className="candidate-section-heading">
+          <div className="candidate-heading-icon"><span aria-hidden="true">＋</span></div>
+          <div>
+            <h2>افزودن داوطلب جدید</h2>
+            <p className="muted">اطلاعات تماس برای ارسال و بازیابی لینک دعوت استفاده می‌شود.</p>
+          </div>
+        </div>
+
+        <form className="candidate-form" onSubmit={addCandidate}>
+          <div className="candidate-fields-grid">
+            <label className="candidate-field">
+              <span>نام <b>*</b></span>
+              <input
+                required
+                autoComplete="given-name"
+                placeholder="مثلاً علی"
+                value={form.first_name}
+                onChange={(e) => setForm((v) => ({ ...v, first_name: e.target.value }))}
+              />
+            </label>
+            <label className="candidate-field">
+              <span>نام خانوادگی <b>*</b></span>
+              <input
+                required
+                autoComplete="family-name"
+                placeholder="مثلاً محمدی"
+                value={form.last_name}
+                onChange={(e) => setForm((v) => ({ ...v, last_name: e.target.value }))}
+              />
+            </label>
+            <label className="candidate-field">
+              <span>ایمیل</span>
+              <input
+                type="email"
+                autoComplete="email"
+                placeholder="name@example.com"
+                dir="ltr"
+                value={form.email ?? ""}
+                onChange={(e) => setForm((v) => ({ ...v, email: e.target.value }))}
+              />
+            </label>
+            <label className="candidate-field">
+              <span>شماره تماس</span>
+              <input
+                type="tel"
+                autoComplete="tel"
+                placeholder="09xxxxxxxxx"
+                dir="ltr"
+                value={form.phone ?? ""}
+                onChange={(e) => setForm((v) => ({ ...v, phone: e.target.value }))}
+              />
+            </label>
+          </div>
+          <div className="candidate-form-footer">
+            <p className="candidate-form-hint"><span aria-hidden="true">ⓘ</span> وارد کردن حداقل یکی از دو راه ارتباطی، ایمیل یا شماره تماس، الزامی است.</p>
+            <button className="btn primary candidate-submit-button" type="submit" disabled={submitting || (!form.email?.trim() && !form.phone?.trim()) || !form.first_name.trim() || !form.last_name.trim()}>
+              {submitting ? "در حال ثبت..." : "ثبت داوطلب"}
+              <span aria-hidden="true">＋</span>
+            </button>
+          </div>
+        </form>
+
+        {link && (
+          <div className="candidate-link-panel" role="status">
+            <div className="candidate-link-copy">
+              <span className="candidate-link-icon" aria-hidden="true">✓</span>
+              <div>
+                <strong>لینک دعوت آماده است</strong>
+                <p>این لینک اختصاصی را برای داوطلب ارسال کنید. با درخواست مجدد، همین لینک فعال نمایش داده می‌شود.</p>
+              </div>
+            </div>
+            <div className="candidate-link-actions">
+              <input readOnly value={link} dir="ltr" aria-label="لینک دعوت داوطلب" onFocus={(e) => e.currentTarget.select()} />
+              <button type="button" className="btn secondary" onClick={() => void copyLink()}>
+                {copied ? "کپی شد ✓" : "کپی لینک"}
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+
+      <section className="card candidate-list-card">
+        <div className="candidate-list-heading">
+          <div>
+            <span className="eyebrow">فهرست افراد</span>
+            <h2>داوطلبان آزمون</h2>
+            <p className="muted">برای هر داوطلب می‌توانید لینک دعوت اختصاصی را مشاهده یا دوباره کپی کنید.</p>
+          </div>
+          <div className="candidate-list-tools">
+            <span className="candidate-count">{candidates.length.toLocaleString("fa-IR")} داوطلب</span>
+            <button className="btn secondary candidate-refresh-button" onClick={() => void load()} disabled={loading}>
+              {loading ? "در حال دریافت..." : "به‌روزرسانی"}
+            </button>
+          </div>
+        </div>
+
+        {candidates.length > 0 && (
+          <div className="candidate-search-wrap">
+            <span aria-hidden="true">⌕</span>
+            <input
+              type="search"
+              placeholder="جست‌وجو بر اساس نام، ایمیل یا شماره تماس"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              aria-label="جست‌وجوی داوطلبان"
+            />
+          </div>
+        )}
+
+        {loading ? (
+          <div className="candidate-empty-state"><span className="hr-loading-dot" /><p>در حال دریافت فهرست داوطلبان...</p></div>
+        ) : candidates.length === 0 ? (
+          <div className="candidate-empty-state">
+            <span className="candidate-empty-icon" aria-hidden="true">♙</span>
+            <strong>هنوز داوطلبی ثبت نشده است</strong>
+            <p>با استفاده از فرم بالا، اولین داوطلب این آزمون را اضافه کنید.</p>
+          </div>
+        ) : filteredCandidates.length === 0 ? (
+          <div className="candidate-empty-state">
+            <strong>نتیجه‌ای پیدا نشد</strong>
+            <p>عبارت جست‌وجو را تغییر دهید یا پاک کنید.</p>
+            <button className="btn secondary" onClick={() => setSearch("")}>پاک کردن جست‌وجو</button>
+          </div>
+        ) : (
+          <div className="candidate-list">
+            {filteredCandidates.map((candidate) => {
+              const name = `${candidate.first_name} ${candidate.last_name}`.trim();
+              const isGenerating = linkCandidateId === candidate.id;
+              return (
+                <article key={candidate.id} className="candidate-row">
+                  <div className="candidate-avatar" aria-hidden="true">{candidate.first_name.slice(0, 1) || "؟"}</div>
+                  <div className="candidate-identity">
+                    <strong>{name}</strong>
+                    <div className="candidate-contact">
+                      {candidate.email && <span><span aria-hidden="true">✉</span>{candidate.email}</span>}
+                      {candidate.phone && <span><span aria-hidden="true">☎</span>{candidate.phone}</span>}
+                    </div>
+                  </div>
+                  <button
+                    className="btn secondary candidate-invite-button"
+                    disabled={!!linkCandidateId || submitting}
+                    onClick={() => void createLink(candidate.id)}
+                  >
+                    {isGenerating ? "در حال آماده‌سازی..." : "مشاهده / کپی لینک دعوت"}
+                    {!isGenerating && <span aria-hidden="true">↗</span>}
+                  </button>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    </div>
+  );
 }

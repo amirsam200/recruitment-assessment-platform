@@ -159,222 +159,121 @@ export default function ExamDetailsPage() {
   if (!exam) return null;
 
   return (
-    <div className="page">
-      <div className="container stack">
-        <section className="card stack">
-          <div className="actions">
-            <button
-              className="btn secondary"
-              onClick={() => router.push("/hr")}
-            >
-              بازگشت به داشبورد
-            </button>
-          </div>
-
-          <div>
+    <div className="exam-detail-page stack">
+      <section className="exam-overview-card card stack">
+        <div className="exam-overview-top">
+          <div className="exam-title-group">
+            <span className="eyebrow">جزئیات ارزیابی</span>
             <h1 className="title">{exam.title}</h1>
-
-            <div className="status-row">
-              <span className="pill">
-                {exam.status === "CREATED"
-                  ? "پیش‌نویس"
-                  : exam.status === "PUBLISHED"
-                    ? "منتشرشده"
-                    : "لغوشده"}
+            <div className="exam-meta-pills">
+              <span className={`pill ${exam.status === "PUBLISHED" ? "ok" : exam.status === "CANCELLED" ? "bad" : ""}`}>
+                <span className="exam-status-dot" />
+                {exam.status === "CREATED" ? "پیش‌نویس" : exam.status === "PUBLISHED" ? "منتشرشده" : "لغوشده"}
               </span>
-
-              <span className="pill">
-                مدت آزمون: {exam.duration_minutes} دقیقه
-              </span>
+              <span className="pill exam-duration-pill">مدت آزمون: {exam.duration_minutes.toLocaleString("fa-IR")} دقیقه</span>
             </div>
           </div>
+          <button className="btn secondary exam-back-button" onClick={() => router.push("/hr")}>
+            <span aria-hidden="true">→</span> بازگشت به داشبورد
+          </button>
+        </div>
 
-          <div className="notice">
-            <p>
-              شروع اعتبار لینک:{" "}
-              {new Date(exam.link_start_at).toLocaleString("fa-IR")}
-            </p>
-
-            <p>
-              پایان اعتبار لینک:{" "}
-              {new Date(exam.link_end_at).toLocaleString("fa-IR")}
-            </p>
+        <div className="exam-validity-grid">
+          <div className="exam-validity-item">
+            <span className="exam-validity-icon">◷</span>
+            <div><span className="exam-validity-label">شروع اعتبار لینک</span><strong>{new Date(exam.link_start_at).toLocaleString("fa-IR")}</strong></div>
           </div>
-
-          {error && <div className="error">{error}</div>}
-
-          <div className="actions">
-            <button
-              className="btn primary"
-              onClick={() =>
-                router.push(`/hr/exams/${examId}/questions/new`)
-              }
-              disabled={exam.status !== "CREATED"}
-            >
-              افزودن سؤال
-            </button>
-
-            <button
-              className="btn primary"
-              onClick={handlePublish}
-              disabled={
-                publishing ||
-                exam.status !== "CREATED" ||
-                exam.questions.length === 0
-              }
-            >
-              {publishing ? "در حال انتشار..." : "انتشار آزمون"}
-            </button>
+          <div className="exam-validity-item">
+            <span className="exam-validity-icon">◷</span>
+            <div><span className="exam-validity-label">پایان اعتبار لینک</span><strong>{new Date(exam.link_end_at).toLocaleString("fa-IR")}</strong></div>
           </div>
+        </div>
 
-          {exam.status === "CREATED" &&
-            exam.questions.length === 0 && (
-              <p className="muted">
-                برای انتشار آزمون، ابتدا حداقل یک سؤال اضافه کنید.
-              </p>
-            )}
-        </section>
+        {error && <div className="error">{error}</div>}
+        <div className="exam-primary-actions">
+          <button className="btn primary" onClick={() => router.push(`/hr/exams/${examId}/questions/new`)} disabled={exam.status !== "CREATED"}>
+            <span aria-hidden="true">＋</span> افزودن سؤال
+          </button>
+          <button className="btn secondary" onClick={handlePublish} disabled={publishing || exam.status !== "CREATED" || exam.questions.length === 0}>
+            {publishing ? "در حال انتشار..." : "انتشار آزمون"}
+          </button>
+          {exam.status === "CREATED" && exam.questions.length === 0 && <span className="muted exam-publish-hint">برای انتشار، ابتدا حداقل یک سؤال اضافه کنید.</span>}
+        </div>
+      </section>
 
-        <section className="card stack">
-          <h2 style={{ margin: 0 }}>سؤالات آزمون</h2>
+      <section className="card exam-section-card stack">
+        <div className="exam-section-heading">
+          <div><span className="eyebrow">محتوای ارزیابی</span><h2>سؤالات آزمون</h2><p className="subtitle">متن سؤال، گزینه‌ها و پاسخ صحیح</p></div>
+          <span className="exam-count-chip">{exam.questions.length.toLocaleString("fa-IR")} سؤال</span>
+        </div>
 
-          {exam.questions.length === 0 ? (
-            <div className="notice">
-              هنوز سؤالی برای این آزمون ثبت نشده است.
-            </div>
-          ) : (
-            exam.questions.map((question, index) => (
-              <div
-                key={question.id}
-                className="notice stack"
-                style={{ gap: 10 }}
-              >
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    gap: 12,
-                    flexWrap: "wrap",
-                  }}
-                >
-                  <strong>سؤال {index + 1}</strong>
-
-                  <div className="actions">
-                    <span className="pill">
-                      امتیاز: {question.score}
-                    </span>
-
-                    <button
-                      className="btn secondary"
-                      onClick={() =>
-                        router.push(
-                          `/hr/exams/${examId}/questions/${question.id}/edit`
-                        )
-                      }
-                      disabled={exam.status !== "CREATED"}
-                    >
-                      ویرایش سؤال
-                    </button>
-                    <button
-                      className="btn secondary"
-                      onClick={() => void handleDeleteQuestion(question.id)}
-                      disabled={
-                        exam.status !== "CREATED" ||
-                        deletingQuestionId !== null
-                      }
-                    >
-                      {deletingQuestionId === question.id
-                        ? "در حال حذف..."
-                        : "حذف سؤال"}
+        {exam.questions.length === 0 ? (
+          <div className="exam-empty-state"><span className="hr-empty-icon">؟</span><strong>هنوز سؤالی ثبت نشده است</strong><p className="muted">برای تکمیل آزمون، اولین سؤال را اضافه کنید.</p></div>
+        ) : (
+          <div className="exam-question-list">
+            {exam.questions.map((question, index) => (
+              <article key={question.id} className="exam-question-card">
+                <div className="exam-question-head">
+                  <div className="exam-question-number"><span>سؤال</span><strong>{(index + 1).toLocaleString("fa-IR")}</strong></div>
+                  <span className="exam-score-chip">بارم سؤال: {Number(question.score).toLocaleString("fa-IR")}</span>
+                  <div className="exam-question-actions">
+                    <button className="btn secondary" onClick={() => router.push(`/hr/exams/${examId}/questions/${question.id}/edit`)} disabled={exam.status !== "CREATED"}>ویرایش</button>
+                    <button className="btn secondary exam-delete-button" onClick={() => void handleDeleteQuestion(question.id)} disabled={exam.status !== "CREATED" || deletingQuestionId !== null}>
+                      {deletingQuestionId === question.id ? "در حال حذف..." : "حذف"}
                     </button>
                   </div>
                 </div>
-
-                <p style={{ margin: 0, lineHeight: 1.9 }}>
-                  {question.text}
-                </p>
-
-                {question.image_url && (
-                  <img
-                    src={getImageUrl(question.image_url) ?? ""}
-                    alt={`تصویر سؤال ${index + 1}`}
-                    style={{
-                      maxWidth: "100%",
-                      maxHeight: 260,
-                      objectFit: "contain",
-                      borderRadius: 10,
-                    }}
-                  />
-                )}
-
-                <div className="stack" style={{ gap: 8 }}>
-                  {question.options
-                    .slice()
-                    .sort(
-                      (a, b) => a.display_order - b.display_order
-                    )
-                    .map((option) => (
-                      <div
-                        key={option.id}
-                        className={
-                          option.id === question.correct_option_id
-                            ? "success"
-                            : "notice"
-                        }
-                        style={{ padding: 10 }}
-                      >
-                        {option.text}
-
-                        {option.image_url && (
-                          <img
-                            src={getImageUrl(option.image_url) ?? ""}
-                            alt="تصویر گزینه"
-                            style={{
-                              display: "block",
-                              maxWidth: "100%",
-                              maxHeight: 180,
-                              objectFit: "contain",
-                              borderRadius: 10,
-                              marginTop: 8,
-                            }}
-                          />
-                        )}
-
-                        {option.id === question.correct_option_id &&
-                          " (پاسخ صحیح)"}
+                <p className="exam-question-text">{question.text}</p>
+                {question.image_url && <img src={getImageUrl(question.image_url) ?? ""} alt={`تصویر سؤال ${index + 1}`} className="exam-question-image" />}
+                <div className="exam-options-list">
+                  {question.options.slice().sort((a,b) => a.display_order - b.display_order).map((option, optionIndex) => {
+                    const isCorrect = option.id === question.correct_option_id;
+                    return (
+                      <div key={option.id} className={isCorrect ? "exam-option-row correct" : "exam-option-row"}>
+                        <span className="exam-option-index">{(optionIndex + 1).toLocaleString("fa-IR")}</span>
+                        <div className="exam-option-content">
+                          <span>{option.text}</span>
+                          {option.image_url && <img src={getImageUrl(option.image_url) ?? ""} alt="تصویر گزینه" className="exam-option-image" />}
+                        </div>
+                        {isCorrect && <span className="exam-correct-label">✓ پاسخ صحیح</span>}
                       </div>
-                    ))}
+                    );
+                  })}
                 </div>
-              </div>
-            ))
-          )}
-        </section>
-
-        <section className="card stack">
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-            <h2 style={{ margin: 0 }}>تلاش‌های داوطلبان</h2>
-            <div className="actions">
-              <button className="btn secondary" onClick={() => router.push(`/hr/exams/${examId}/candidates`)}>مدیریت داوطلبان</button>
-              <button className="btn secondary" onClick={() => void loadAttempts()} disabled={attemptsLoading}>{attemptsLoading ? "در حال دریافت..." : "به‌روزرسانی"}</button>
-            </div>
+              </article>
+            ))}
           </div>
-          {attemptsError && <div className="error">{attemptsError}</div>}
-          {attemptsLoading ? <p className="muted">در حال دریافت...</p> : attempts.length === 0 ? (
-            <div className="notice">هنوز هیچ تلاشی برای این آزمون ثبت نشده است.</div>
-          ) : attempts.map(({ attempt, candidate }) => (
-            <div key={attempt.id} className="notice" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-              <div>
-                <strong>{candidate.first_name} {candidate.last_name}</strong>
-                <div className="muted">{candidate.email || candidate.phone || "بدون اطلاعات تماس"}</div>
-                <div className="muted">وضعیت: {({NOT_STARTED:"شروع‌نشده",IN_PROGRESS:"در حال انجام",SUBMITTED:"ارسال‌شده",TIMED_OUT:"پایان زمان",INTERRUPTED:"متوقف‌شده",CANCELLED:"لغوشده"} as Record<string,string>)[attempt.status] || attempt.status}</div>
-                <div className="muted">امتیاز: {attempt.score ?? "ثبت‌نشده"} / {attempt.max_score ?? "؟"}</div>
-              </div>
-              <button className="btn primary" onClick={() => router.push(`/hr/attempts/${attempt.id}`)}>مشاهده جزئیات</button>
-            </div>
-          ))}
-        </section>
-      </div>
+        )}
+      </section>
+
+      <section className="card exam-section-card stack">
+        <div className="exam-section-heading">
+          <div><span className="eyebrow">نتایج ارزیابی</span><h2>تلاش‌های داوطلبان</h2><p className="subtitle">وضعیت و نتیجه شرکت‌کنندگان در این آزمون</p></div>
+          <span className="exam-count-chip">{attempts.length.toLocaleString("fa-IR")} تلاش</span>
+        </div>
+        <div className="exam-attempt-toolbar">
+          <button className="btn secondary" onClick={() => router.push(`/hr/exams/${examId}/candidates`)}>مدیریت داوطلبان</button>
+          <button className="btn secondary" onClick={() => void loadAttempts()} disabled={attemptsLoading}>{attemptsLoading ? "در حال دریافت..." : "به‌روزرسانی"}</button>
+        </div>
+        {attemptsError && <div className="error">{attemptsError}</div>}
+        {attemptsLoading ? <div className="exam-empty-state"><span className="hr-loading-dot" /><p className="muted">در حال دریافت تلاش‌ها...</p></div> :
+          attempts.length === 0 ? <div className="exam-empty-state"><span className="hr-empty-icon">◎</span><strong>هنوز تلاشی ثبت نشده است</strong><p className="muted">پس از شروع آزمون توسط داوطلبان، نتایج اینجا نمایش داده می‌شود.</p></div> :
+          <div className="exam-attempt-list">
+            {attempts.map(({attempt,candidate}) => (
+              <article key={attempt.id} className="exam-attempt-row">
+                <div className="exam-candidate-avatar">{candidate.first_name?.charAt(0) || "د"}</div>
+                <div className="exam-candidate-info">
+                  <strong>{candidate.first_name} {candidate.last_name}</strong>
+                  <span>{candidate.email || candidate.phone || "بدون اطلاعات تماس"}</span>
+                  <span>وضعیت: {({NOT_STARTED:"شروع‌نشده",IN_PROGRESS:"در حال انجام",SUBMITTED:"ارسال‌شده",TIMED_OUT:"پایان زمان",INTERRUPTED:"متوقف‌شده",CANCELLED:"لغوشده"} as Record<string,string>)[attempt.status] || attempt.status}</span>
+                </div>
+                <div className="exam-attempt-score"><span>امتیاز کسب‌شده</span><strong>{attempt.score ?? "ثبت‌نشده"} <small>/ {attempt.max_score ?? "؟"}</small></strong></div>
+                <button className="btn primary exam-review-button" onClick={() => router.push(`/hr/attempts/${attempt.id}`)}>مشاهده جزئیات <span aria-hidden="true">←</span></button>
+              </article>
+            ))}
+          </div>
+        }
+      </section>
     </div>
   );
 }

@@ -14,6 +14,7 @@ const recordingStatuses: Record<string,string> = { RECORDING:"در حال ضبط
 const date = (v:string|null|undefined) => v ? new Intl.DateTimeFormat("fa-IR",{dateStyle:"medium",timeStyle:"short"}).format(new Date(v)) : "ثبت نشده";
 const score = (v:string|number|null) => v == null ? "محاسبه نشده" : new Intl.NumberFormat("fa-IR",{maximumFractionDigits:2}).format(Number(v));
 const canDecide = (s:AttemptStatus) => ["SUBMITTED","TIMED_OUT","INTERRUPTED"].includes(s);
+const statusTone = (s:AttemptStatus) => s==="SUBMITTED" ? "good" : s==="TIMED_OUT"||s==="INTERRUPTED" ? "warn" : s==="IN_PROGRESS" ? "live" : "neutral";
 
 export default function HRAttemptDetailPage() {
   const { attemptId } = useParams<{attemptId:string}>();
@@ -47,61 +48,132 @@ export default function HRAttemptDetailPage() {
     finally{setSaving(false);}
   }
 
-  if(loading) return <main className="container"><p>در حال دریافت اطلاعات تلاش داوطلب...</p></main>;
-  if(error || !detail) return <main className="container"><div className="card stack"><p className="error">{error || "اطلاعات تلاش پیدا نشد."}</p><div className="row"><button className="button" onClick={()=>router.back()}>بازگشت</button><button className="button" onClick={()=>void load()}>تلاش مجدد</button></div></div></main>;
+  if(loading) return <div className="attempt-loading"><span className="hr-loading-dot"/><p>در حال دریافت اطلاعات تلاش داوطلب...</p></div>;
+  if(error || !detail) return <div className="attempt-error card stack"><p className="error">{error || "اطلاعات تلاش پیدا نشد."}</p><div className="row"><button className="btn secondary" onClick={()=>router.back()}>بازگشت</button><button className="btn primary" onClick={()=>void load()}>تلاش مجدد</button></div></div>;
 
   const a=detail.attempt, c=detail.candidate, apiBase=getApiBase();
-  return <main className="container stack">
-    <div className="row" style={{justifyContent:"space-between",flexWrap:"wrap"}}><button className="button" onClick={()=>router.push(`/hr/exams/${a.exam_id}`)}>بازگشت به آزمون</button><button className="button" onClick={()=>void load()} disabled={loading}>به‌روزرسانی اطلاعات</button></div>
-    <section className="card stack">
-      <div><h1>جزئیات تلاش داوطلب</h1><p className="muted">{exam?.title || "آزمون"}</p></div>
-      <div className="row" style={{flexWrap:"wrap"}}><div><strong>نام داوطلب: </strong>{c.first_name} {c.last_name}</div><div><strong>وضعیت: </strong>{statuses[a.status]}</div></div>
-      <div className="row" style={{flexWrap:"wrap"}}><div><strong>ایمیل: </strong>{c.email || "ثبت نشده"}</div><div><strong>موبایل: </strong>{c.phone || "ثبت نشده"}</div></div>
-      <div className="row" style={{flexWrap:"wrap"}}><div><strong>شروع: </strong>{date(a.started_at)}</div><div><strong>پایان: </strong>{date(a.finished_at)}</div><div><strong>مهلت: </strong>{date(a.deadline_at)}</div></div>
+  const answeredCount=detail.answers.length;
+  const completeRecordings=detail.recordings.filter(r=>r.is_complete).length;
+  const decision=detail.decision?.decision;
+  return <div className="attempt-review-page stack">
+    <div className="attempt-page-toolbar">
+      <button className="btn secondary" onClick={()=>router.push(`/hr/exams/${a.exam_id}`)}><span aria-hidden="true">→</span> بازگشت به آزمون</button>
+      <button className="btn secondary" onClick={()=>void load()} disabled={loading}><span aria-hidden="true">↻</span> به‌روزرسانی اطلاعات</button>
+    </div>
+
+    <section className="card attempt-hero-card">
+      <div className="attempt-hero-main">
+        <div className="attempt-person">
+          <div className="attempt-person-avatar" aria-hidden="true">{c.first_name.slice(0,1)||"؟"}</div>
+          <div className="attempt-person-copy">
+            <span className="eyebrow">پرونده ارزیابی داوطلب</span>
+            <h1>{c.first_name} {c.last_name}</h1>
+            <p>{exam?.title || "آزمون"}</p>
+          </div>
+        </div>
+        <span className={`attempt-status-badge ${statusTone(a.status)}`}><i/> {statuses[a.status]}</span>
+      </div>
+      <div className="attempt-contact-grid">
+        <div className="attempt-contact-item"><span>ایمیل</span><strong dir="ltr">{c.email || "ثبت نشده"}</strong></div>
+        <div className="attempt-contact-item"><span>شماره تماس</span><strong dir="ltr">{c.phone || "ثبت نشده"}</strong></div>
+        <div className="attempt-contact-item"><span>زمان شروع</span><strong>{date(a.started_at)}</strong></div>
+        <div className="attempt-contact-item"><span>زمان پایان</span><strong>{date(a.finished_at)}</strong></div>
+        <div className="attempt-contact-item"><span>مهلت آزمون</span><strong>{date(a.deadline_at)}</strong></div>
+      </div>
     </section>
-    <section className="card stack"><h2>نتیجه آزمون</h2><div className="row" style={{flexWrap:"wrap"}}><div><strong>نمره کسب‌شده: </strong>{score(a.score)}</div><div><strong>حداکثر نمره: </strong>{score(a.max_score)}</div></div></section>
-    <section className="card stack"><h2>پاسخ‌های داوطلب</h2>
-      {!exam ? <p className="muted">اطلاعات سؤالات آزمون دریافت نشده است.</p> : exam.questions.length===0 ? <p className="muted">این آزمون سؤالی ندارد.</p> : exam.questions.map((q,i)=>{
+
+    <section className="attempt-metric-grid">
+      <article className="attempt-metric-card score-metric">
+        <span className="attempt-metric-icon">◎</span>
+        <div><span>نمره کسب‌شده</span><strong>{score(a.score)} <small>/ {score(a.max_score)}</small></strong></div>
+      </article>
+      <article className="attempt-metric-card">
+        <span className="attempt-metric-icon">☷</span>
+        <div><span>پاسخ‌های ثبت‌شده</span><strong>{score(answeredCount)} <small>/ {score(exam?.questions.length ?? 0)}</small></strong></div>
+      </article>
+      <article className="attempt-metric-card">
+        <span className="attempt-metric-icon">◉</span>
+        <div><span>رویدادهای نظارتی</span><strong>{score(detail.events.length)}</strong></div>
+      </article>
+      <article className="attempt-metric-card">
+        <span className="attempt-metric-icon">▣</span>
+        <div><span>فایل‌های ضبط کامل</span><strong>{score(completeRecordings)} <small>/ {score(detail.recordings.length)}</small></strong></div>
+      </article>
+    </section>
+
+    <section className="card attempt-section-card">
+      <div className="attempt-section-heading">
+        <div><span className="eyebrow">ارزیابی پاسخ‌ها</span><h2>پاسخ‌های داوطلب</h2><p>مقایسه پاسخ انتخاب‌شده با گزینه صحیح هر سؤال</p></div>
+        <span className="attempt-section-count">{score(exam?.questions.length ?? 0)} سؤال</span>
+      </div>
+      {!exam ? <p className="muted">اطلاعات سؤالات آزمون دریافت نشده است.</p> : exam.questions.length===0 ? <p className="muted">این آزمون سؤالی ندارد.</p> : <div className="attempt-question-list">{exam.questions.map((q,i)=>{
         const answer=detail.answers.find(x=>x.question_id===q.id);
         const selected=answer ? q.options.find(o=>o.id===answer.option_id) : null;
-        const correct=q.options.find(o=>o.id===q.correct_option_id);
         const isCorrect=!!answer && answer.option_id===q.correct_option_id;
-        return <article key={q.id} className="stack" style={{borderTop:"1px solid var(--border)",paddingTop:16}}>
-          <div className="row" style={{justifyContent:"space-between"}}><strong>سؤال {i+1}</strong><span className="muted">نمره: {score(q.score)}</span></div>
-          <p>{q.text}</p>
-          {q.image_url && <img src={getImageUrl(q.image_url)||""} alt={`تصویر سؤال ${i+1}`} style={{maxWidth:"100%",maxHeight:320,objectFit:"contain",borderRadius:8}}/>}
-          <div className="stack">{q.options.slice().sort((x,y)=>x.display_order-y.display_order).map(o=>{
+        return <article key={q.id} className="attempt-question-card">
+          <div className="attempt-question-heading">
+            <div className="attempt-question-number"><span>سؤال</span><strong>{(i+1).toLocaleString("fa-IR")}</strong></div>
+            <span className="attempt-question-score">بارم سؤال: {score(q.score)}</span>
+            <span className={`attempt-answer-state ${!answer?"unanswered":isCorrect?"correct":"incorrect"}`}>{!answer?"بدون پاسخ":isCorrect?"پاسخ صحیح":"پاسخ نادرست"}</span>
+          </div>
+          <p className="attempt-question-text">{q.text}</p>
+          {q.image_url && <img src={getImageUrl(q.image_url)||""} alt={`تصویر سؤال ${i+1}`} className="attempt-question-image"/>}
+          <div className="attempt-option-list">{q.options.slice().sort((x,y)=>x.display_order-y.display_order).map((o)=>{
             const chosen=answer?.option_id===o.id, right=q.correct_option_id===o.id;
-            return <div key={o.id} style={{padding:12,borderRadius:8,border:"1px solid var(--border)",background:right?"#f0fdf4":chosen?"#fef2f2":"transparent"}}>
-              <div className="row" style={{flexWrap:"wrap"}}><span>{o.text}</span>{chosen&&<strong>پاسخ داوطلب</strong>}{right&&<strong style={{color:"#15803d"}}>پاسخ صحیح</strong>}</div>
-              {o.image_url&&<img src={getImageUrl(o.image_url)||""} alt="تصویر گزینه" style={{display:"block",maxWidth:"100%",maxHeight:180,objectFit:"contain",marginTop:8,borderRadius:6}}/>}
+            return <div key={o.id} className={`attempt-option ${right?"right":chosen?"chosen":""}`}>
+              <div className="attempt-option-copy"><span className="attempt-option-marker">{right?"✓":chosen?"●":"○"}</span><span>{o.text}</span><div className="attempt-option-labels">{chosen&&<b className="chosen-label">انتخاب داوطلب</b>}{right&&<b className="right-label">گزینه صحیح</b>}</div></div>
+              {o.image_url&&<img src={getImageUrl(o.image_url)||""} alt="تصویر گزینه" className="attempt-option-image"/>}
             </div>;
           })}</div>
-          <div><strong>پاسخ ثبت‌شده: </strong>{selected?.text || "بدون پاسخ"}</div>
-          {answer ? <strong style={{color:isCorrect?"#15803d":"#b91c1c"}}>{isCorrect?"پاسخ صحیح":"پاسخ نادرست"}</strong> : <strong className="muted">پاسخی ثبت نشده است</strong>}
-          {!correct&&<p className="muted">گزینه صحیح برای این سؤال در اطلاعات آزمون موجود نیست.</p>}
+          <div className="attempt-selected-answer"><span>پاسخ ثبت‌شده داوطلب</span><strong>{selected?.text || "بدون پاسخ"}</strong></div>
+          {!q.correct_option_id&&<p className="muted">گزینه صحیح برای این سؤال در اطلاعات آزمون موجود نیست.</p>}
         </article>;
-      })}
+      })}</div>}
     </section>
-    <section className="card stack"><h2>رویدادهای ثبت‌شده</h2>
-      {detail.events.length===0?<p className="muted">هیچ رویدادی ثبت نشده است.</p>:detail.events.map(e=><article key={e.id} style={{borderTop:"1px solid var(--border)",paddingTop:12}}>
-        <div className="row" style={{flexWrap:"wrap"}}><strong>{events[e.type]||e.type}</strong><span className="muted">{date(e.started_at)}</span>{e.duration_ms!==null&&<span className="muted">مدت: {score(e.duration_ms/1000)} ثانیه</span>}</div>
-        {e.metadata&&Object.keys(e.metadata).length>0&&<details><summary>جزئیات رویداد</summary><pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{JSON.stringify(e.metadata,null,2)}</pre></details>}
-      </article>)}
+
+    <section className="card attempt-section-card">
+      <div className="attempt-section-heading">
+        <div><span className="eyebrow">گزارش نظارتی</span><h2>رویدادهای ثبت‌شده</h2><p>فعالیت‌ها و تغییر وضعیت‌های ثبت‌شده در طول آزمون</p></div>
+        <span className="attempt-section-count">{score(detail.events.length)} رویداد</span>
+      </div>
+      {detail.events.length===0?<div className="attempt-empty"><span>✓</span><strong>رویدادی ثبت نشده است</strong><p>برای این تلاش، رویداد نظارتی‌ای دریافت نشده است.</p></div>:<div className="attempt-event-list">{detail.events.map(e=><article key={e.id} className="attempt-event-row">
+        <span className="attempt-event-marker"/>
+        <div className="attempt-event-content">
+          <div className="attempt-event-top"><strong>{events[e.type]||e.type}</strong><time>{date(e.started_at)}</time></div>
+          {e.duration_ms!==null&&<span className="attempt-event-duration">مدت رویداد: {score(e.duration_ms/1000)} ثانیه</span>}
+          {e.metadata&&Object.keys(e.metadata).length>0&&<details className="attempt-event-details"><summary>مشاهده جزئیات فنی</summary><pre>{JSON.stringify(e.metadata,null,2)}</pre></details>}
+        </div>
+      </article>)}</div>}
     </section>
-    <section className="card stack"><h2>فایل‌های ضبط‌شده</h2>
-      {detail.recordings.length===0?<p className="muted">فایلی برای این تلاش ثبت نشده است.</p>:detail.recordings.map(r=><article key={r.id} className="stack" style={{borderTop:"1px solid var(--border)",paddingTop:16}}>
-        <div className="row" style={{flexWrap:"wrap"}}><strong>{recordingTypes[r.type]}</strong><span>بخش {r.segment_no}</span><span>{recordingStatuses[r.status]||r.status}</span><span className="muted">{r.is_complete?"ضبط کامل":"ضبط ناقص"}</span></div>
-        <div className="row" style={{flexWrap:"wrap"}}><span>شروع: {date(r.started_at)}</span><span>پایان: {date(r.ended_at)}</span></div>
-        {r.is_complete && <video controls preload="metadata" crossOrigin="use-credentials" style={{width:"100%",maxHeight:420,background:"#111",borderRadius:8}} src={`${apiBase}/hr/recordings/${encodeURIComponent(r.id)}/file`}>مرورگر شما از پخش ویدئو پشتیبانی نمی‌کند.</video>}
-        {!r.is_complete && <p className="muted">این بخش ضبط کامل و قابل پخش نیست.</p>}
-      </article>)}
+
+    <section className="card attempt-section-card">
+      <div className="attempt-section-heading">
+        <div><span className="eyebrow">مستندات تصویری</span><h2>فایل‌های ضبط‌شده</h2><p>بازبینی تصویر دوربین و اشتراک صفحه در بخش‌های مختلف آزمون</p></div>
+        <span className="attempt-section-count">{score(detail.recordings.length)} فایل</span>
+      </div>
+      {detail.recordings.length===0?<div className="attempt-empty"><span>▣</span><strong>فایلی برای این تلاش ثبت نشده است</strong><p>ضبطی برای این داوطلب در دسترس نیست.</p></div>:<div className="attempt-recording-grid">{detail.recordings.map(r=><article key={r.id} className="attempt-recording-card">
+        <div className="attempt-recording-heading">
+          <div><span className="attempt-recording-type">{r.type==="CAMERA"?"◉":"▣"}</span><strong>{recordingTypes[r.type]}</strong><span className="attempt-recording-segment">بخش {r.segment_no.toLocaleString("fa-IR")}</span></div>
+          <span className={`attempt-recording-status ${r.is_complete?"complete":"incomplete"}`}>{recordingStatuses[r.status]||r.status}</span>
+        </div>
+        {r.is_complete ? <video controls preload="metadata" crossOrigin="use-credentials" className="attempt-recording-video" src={`${apiBase}/hr/recordings/${encodeURIComponent(r.id)}/file`}>مرورگر شما از پخش ویدئو پشتیبانی نمی‌کند.</video> : <div className="attempt-recording-unavailable"><span>!</span><strong>این بخش ضبط کامل و قابل پخش نیست</strong></div>}
+        <div className="attempt-recording-dates"><div><span>شروع ضبط</span><strong>{date(r.started_at)}</strong></div><div><span>پایان ضبط</span><strong>{date(r.ended_at)}</strong></div></div>
+      </article>)}</div>}
     </section>
-    <section className="card stack"><h2>تصمیم نهایی HR</h2>
-      {detail.decision?<div className="stack"><strong>{decisions[detail.decision.decision]}</strong><span className="muted">آخرین تغییر تصمیم: {date(detail.decision.decided_at)}</span></div>:<p className="muted">هنوز تصمیمی برای این داوطلب ثبت نشده است.</p>}
-      {!canDecide(a.status)&&<p className="muted">ثبت تصمیم فقط پس از تحویل آزمون، اتمام زمان یا قطع‌شدن تلاش امکان‌پذیر است.</p>}
+
+    <section className="card attempt-decision-card">
+      <div className="attempt-section-heading">
+        <div><span className="eyebrow">جمع‌بندی منابع انسانی</span><h2>تصمیم نهایی HR</h2><p>نتیجه بررسی پرونده داوطلب را ثبت کنید</p></div>
+        {decision&&<span className={`attempt-decision-current ${decision.toLowerCase()}`}>{decisions[decision]}</span>}
+      </div>
+      {detail.decision?<div className="attempt-decision-history"><span className="attempt-decision-check">✓</span><div><strong>{decisions[detail.decision.decision]}</strong><p>آخرین تغییر تصمیم: {date(detail.decision.decided_at)}</p></div></div>:<div className="attempt-no-decision"><span>◎</span><div><strong>هنوز تصمیمی ثبت نشده است</strong><p>پس از بررسی پاسخ‌ها و شواهد، یکی از تصمیم‌های زیر را انتخاب کنید.</p></div></div>}
+      {!canDecide(a.status)&&<p className="attempt-decision-note">ثبت تصمیم فقط پس از تحویل آزمون، اتمام زمان یا قطع‌شدن تلاش امکان‌پذیر است.</p>}
       {decisionError&&<p className="error">{decisionError}</p>}
-      {canDecide(a.status)&&<div className="row" style={{flexWrap:"wrap"}}>{(["ACCEPT","REJECT","NEEDS_REVIEW"] as HRDecisionValue[]).map(d=><button key={d} className="button" disabled={saving} onClick={()=>void decide(d)}>{saving?"در حال ثبت...":decisions[d]}</button>)}</div>}
+      {canDecide(a.status)&&<div className="attempt-decision-actions">
+        <button className="attempt-decision-button accept" disabled={saving} onClick={()=>void decide("ACCEPT")}>{saving?"در حال ثبت...":"تأیید داوطلب"}</button>
+        <button className="attempt-decision-button review" disabled={saving} onClick={()=>void decide("NEEDS_REVIEW")}>{saving?"در حال ثبت...":"نیازمند بررسی بیشتر"}</button>
+        <button className="attempt-decision-button reject" disabled={saving} onClick={()=>void decide("REJECT")}>{saving?"در حال ثبت...":"رد داوطلب"}</button>
+      </div>}
     </section>
-  </main>;
+  </div>;
 }

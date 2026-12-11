@@ -13,241 +13,104 @@ const statusLabels: Record<Exam["status"], string> = {
 
 export default function HRDashboardPage() {
   const router = useRouter();
-
   const [exams, setExams] = useState<Exam[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [loggingOut, setLoggingOut] = useState(false);
 
   const loadExams = useCallback(async () => {
     setLoading(true);
     setError("");
-
     try {
-      const result = await api.getExams();
-      setExams(result);
+      setExams(await api.getExams());
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         router.replace("/login");
         return;
       }
-
-      setError(
-        err instanceof ApiError
-          ? err.message
-          : "دریافت فهرست آزمون‌ها با مشکل مواجه شد."
-      );
+      setError(err instanceof ApiError ? err.message : "دریافت فهرست آزمون‌ها با مشکل مواجه شد.");
     } finally {
       setLoading(false);
     }
   }, [router]);
 
-  useEffect(() => {
-    loadExams();
-  }, [loadExams]);
+  useEffect(() => { void loadExams(); }, [loadExams]);
 
-  async function handleLogout() {
-    setLoggingOut(true);
-    setError("");
-
-    try {
-      await api.logout();
-      router.replace("/login");
-      router.refresh();
-    } catch {
-      setError("خروج از حساب انجام نشد. لطفاً دوباره تلاش کنید.");
-      setLoggingOut(false);
-    }
-  }
+  const publishedCount = exams.filter((exam) => exam.status === "PUBLISHED").length;
+  const draftCount = exams.filter((exam) => exam.status === "CREATED").length;
+  const cancelledCount = exams.filter((exam) => exam.status === "CANCELLED").length;
 
   return (
-    <div className="page">
-      <div className="container stack">
-        <header className="card">
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              gap: 16,
-              flexWrap: "wrap",
-            }}
-          >
-            <div>
-              <h1 className="title">پنل منابع انسانی اُکالا</h1>
-              <p className="subtitle">
-                مدیریت آزمون‌های استخدامی و داوطلبان
-              </p>
-            </div>
+    <div className="hr-dashboard stack">
+      <section className="hr-page-intro">
+        <div>
+          <span className="eyebrow">مرکز کنترل استخدام</span>
+          <h1 className="title">داشبورد منابع انسانی</h1>
+          <p className="subtitle">نمای کلی آزمون‌ها و وضعیت انتشار آن‌ها</p>
+        </div>
+        <button className="btn primary hr-create-button" onClick={() => router.push("/hr/exams/new")}>
+          <span aria-hidden="true">＋</span> ایجاد آزمون جدید
+        </button>
+      </section>
 
-            <button
-              className="btn secondary"
-              onClick={handleLogout}
-              disabled={loggingOut}
-            >
-              {loggingOut ? "در حال خروج..." : "خروج از حساب"}
-            </button>
+      <section className="hr-stat-grid" aria-label="آمار آزمون‌ها">
+        <article className="hr-stat-card">
+          <div className="hr-stat-top"><span className="hr-stat-icon neutral">▤</span><span className="hr-stat-label">کل آزمون‌ها</span></div>
+          <strong>{loading ? "…" : exams.length.toLocaleString("fa-IR")}</strong>
+          <span className="hr-stat-caption">تمام آزمون‌های ثبت‌شده</span>
+        </article>
+        <article className="hr-stat-card">
+          <div className="hr-stat-top"><span className="hr-stat-icon green">✓</span><span className="hr-stat-label">آزمون‌های منتشرشده</span></div>
+          <strong className="green-text">{loading ? "…" : publishedCount.toLocaleString("fa-IR")}</strong>
+          <span className="hr-stat-caption">آماده پذیرش داوطلب</span>
+        </article>
+        <article className="hr-stat-card">
+          <div className="hr-stat-top"><span className="hr-stat-icon red">✎</span><span className="hr-stat-label">پیش‌نویس‌ها</span></div>
+          <strong className="red-text">{loading ? "…" : draftCount.toLocaleString("fa-IR")}</strong>
+          <span className="hr-stat-caption">در انتظار تکمیل و انتشار</span>
+        </article>
+        <article className="hr-stat-card">
+          <div className="hr-stat-top"><span className="hr-stat-icon muted-icon">−</span><span className="hr-stat-label">آزمون‌های لغوشده</span></div>
+          <strong>{loading ? "…" : cancelledCount.toLocaleString("fa-IR")}</strong>
+          <span className="hr-stat-caption">از چرخه انتشار خارج شده</span>
+        </article>
+      </section>
+
+      <section className="card hr-exams-card stack" id="exams">
+        <div className="section-heading hr-exams-heading">
+          <div>
+            <span className="eyebrow">مدیریت ارزیابی‌ها</span>
+            <h2>آزمون‌ها</h2>
+            <p className="subtitle">فهرست آزمون‌های ثبت‌شده در سامانه</p>
           </div>
-        </header>
-
-        <section className="card stack">
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              gap: 12,
-              flexWrap: "wrap",
-            }}
-          >
-            <div>
-              <h2 style={{ margin: "0 0 8px" }}>آزمون‌ها</h2>
-              <p className="muted" style={{ margin: 0 }}>
-                فهرست آزمون‌های ثبت‌شده در سامانه
-              </p>
-            </div>
-
-            <button
-              className="btn primary"
-              onClick={() => router.push("/hr/exams/new")}
-            >
-              ایجاد آزمون جدید
-            </button>
-          </div>
-
-          {error && (
-            <div className="error" role="alert">
-              {error}
-              <button
-                className="btn secondary"
-                style={{ marginRight: 12 }}
-                onClick={loadExams}
-              >
-                تلاش مجدد
-              </button>
-            </div>
-          )}
-
-          {loading ? (
-            <p className="muted">در حال دریافت فهرست آزمون‌ها...</p>
-          ) : exams.length === 0 && !error ? (
-            <div className="notice">
-              هنوز آزمونی در سامانه ثبت نشده است.
-              <p className="muted">
-                برای شروع، روی «ایجاد آزمون جدید» کلیک کنید.
-              </p>
+          <span className="hr-record-count">{exams.length.toLocaleString("fa-IR")} آزمون</span>
+        </div>
+        {error && <div className="error" role="alert">{error}<button className="btn secondary" style={{ marginRight: 12 }} onClick={() => void loadExams()}>تلاش مجدد</button></div>}
+        {loading ? <div className="hr-empty-state"><span className="hr-loading-dot" /><p>در حال دریافت فهرست آزمون‌ها...</p></div> :
+          exams.length === 0 && !error ? (
+            <div className="hr-empty-state">
+              <span className="hr-empty-icon">▤</span>
+              <strong>هنوز آزمونی ثبت نشده است</strong>
+              <p className="muted">برای شروع فرایند ارزیابی، اولین آزمون را ایجاد کنید.</p>
+              <button className="btn primary" onClick={() => router.push("/hr/exams/new")}>ایجاد اولین آزمون</button>
             </div>
           ) : (
-            <div style={{ overflowX: "auto" }}>
-              <table
-                style={{
-                  width: "100%",
-                  borderCollapse: "collapse",
-                  textAlign: "right",
-                }}
-              >
-                <thead>
-                  <tr>
-                    {[
-                      "عنوان آزمون",
-                      "مدت‌زمان",
-                      "وضعیت",
-                      "شروع لینک",
-                      "پایان لینک",
-                      "عملیات",
-                    ].map((heading) => (
-                      <th
-                        key={heading}
-                        style={{
-                          padding: 12,
-                          borderBottom: "1px solid var(--border)",
-                          whiteSpace: "nowrap",
-                        }}
-                      >
-                        {heading}
-                      </th>
-                    ))}
+            <div className="hr-table-wrap">
+              <table className="dashboard-table hr-dashboard-table">
+                <thead><tr>{["عنوان آزمون", "مدت‌زمان", "وضعیت", "شروع لینک", "پایان لینک", "عملیات"].map((heading) => <th key={heading}>{heading}</th>)}</tr></thead>
+                <tbody>{exams.map((exam) => (
+                  <tr key={exam.id}>
+                    <td><strong className="hr-exam-title">{exam.title}</strong></td>
+                    <td className="nowrap">{exam.duration_minutes.toLocaleString("fa-IR")} دقیقه</td>
+                    <td><span className={exam.status === "PUBLISHED" ? "pill ok" : exam.status === "CANCELLED" ? "pill bad" : "pill"}>{statusLabels[exam.status] ?? exam.status}</span></td>
+                    <td className="nowrap">{new Date(exam.link_start_at).toLocaleString("fa-IR")}</td>
+                    <td className="nowrap">{new Date(exam.link_end_at).toLocaleString("fa-IR")}</td>
+                    <td><button className="btn secondary hr-manage-button" onClick={() => router.push(`/hr/exams/${exam.id}`)}>مدیریت آزمون <span aria-hidden="true">←</span></button></td>
                   </tr>
-                </thead>
-
-                <tbody>
-                  {exams.map((exam) => (
-                    <tr key={exam.id}>
-                      <td
-                        style={{
-                          padding: 12,
-                          borderBottom: "1px solid var(--border)",
-                        }}
-                      >
-                        {exam.title}
-                      </td>
-
-                      <td
-                        style={{
-                          padding: 12,
-                          borderBottom: "1px solid var(--border)",
-                          whiteSpace: "nowrap",
-                        }}
-                      >
-                        {exam.duration_minutes} دقیقه
-                      </td>
-
-                      <td
-                        style={{
-                          padding: 12,
-                          borderBottom: "1px solid var(--border)",
-                          whiteSpace: "nowrap",
-                        }}
-                      >
-                        <span className="pill">
-                          {statusLabels[exam.status] ?? exam.status}
-                        </span>
-                      </td>
-
-                      <td
-                        style={{
-                          padding: 12,
-                          borderBottom: "1px solid var(--border)",
-                          whiteSpace: "nowrap",
-                        }}
-                      >
-                        {new Date(exam.link_start_at).toLocaleString("fa-IR")}
-                      </td>
-
-                      <td
-                        style={{
-                          padding: 12,
-                          borderBottom: "1px solid var(--border)",
-                          whiteSpace: "nowrap",
-                        }}
-                      >
-                        {new Date(exam.link_end_at).toLocaleString("fa-IR")}
-                      </td>
-
-                      <td
-                        style={{
-                          padding: 12,
-                          borderBottom: "1px solid var(--border)",
-                          whiteSpace: "nowrap",
-                        }}
-                      >
-                        <button
-                          className="btn secondary"
-                          onClick={() =>
-                            router.push(`/hr/exams/${exam.id}`)
-                          }
-                        >
-                          مدیریت آزمون
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
+                ))}</tbody>
               </table>
             </div>
           )}
-        </section>
-      </div>
+      </section>
     </div>
   );
 }

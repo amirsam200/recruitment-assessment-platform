@@ -5,6 +5,7 @@ import { FormEvent, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { api, ApiError, getImageUrl } from "@/lib/api-client";
 import type { QuestionCreate } from "@/types/hr";
+import { BrandLogo } from "@/components/brand-logo";
 
 export default function NewQuestionPage() {
   const params = useParams<{ examId: string }>();
@@ -207,18 +208,13 @@ const [optionImageUploading, setOptionImageUploading] = useState<boolean[]>([
   }
 
   return (
-    <div className="page">
-      <div className="container">
-        <div className="card stack">
-          <div>
-            <h1 className="title">افزودن سؤال جدید</h1>
-            <p className="subtitle">
-              متن سؤال، گزینه‌ها و پاسخ صحیح را مشخص کنید.
-            </p>
-          </div>
+    <main className="page admin-form-page">
+      <div className="container admin-form-container">
+        <div className="card stack admin-form-card">
+          <div className="admin-form-topbar"><BrandLogo /><button type="button" className="btn secondary" onClick={() => router.push(`/hr/exams/${examId}`)}>بازگشت به آزمون</button></div><section className="admin-form-hero"><div className="admin-form-hero-mark">✎</div><div><span className="eyebrow">طراحی محتوای آزمون</span><h1>افزودن سؤال جدید</h1><p>متن، بارم، گزینه‌ها و پاسخ صحیح را در این بخش تنظیم کنید.</p></div><span className="admin-form-step">محتوای آزمون</span></section>
 
-          <form onSubmit={handleSubmit} className="stack">
-            <div className="field">
+          <form onSubmit={handleSubmit} className="stack admin-form">
+            <div className="field admin-form-field">
               <label htmlFor="questionText">متن سؤال</label>
               <textarea
                 id="questionText"
@@ -238,7 +234,7 @@ const [optionImageUploading, setOptionImageUploading] = useState<boolean[]>([
               />
             </div>
 
-            <div className="field">
+            <div className="field admin-form-field">
               <label htmlFor="questionImage">تصویر سؤال (اختیاری)</label>
 
               <input
@@ -262,7 +258,7 @@ const [optionImageUploading, setOptionImageUploading] = useState<boolean[]>([
               )}
 
               {imageUrl && (
-                <div className="notice stack" style={{ gap: 10 }}>
+                <div className="notice stack admin-option-card" style={{ gap: 10 }}>
                   <img
                     src={getImageUrl(imageUrl) ?? ""}
                     alt="پیش‌نمایش تصویر سؤال"
@@ -286,7 +282,7 @@ const [optionImageUploading, setOptionImageUploading] = useState<boolean[]>([
               )}
             </div>
 
-            <div className="field">
+            <div className="field admin-form-field">
               <label htmlFor="score">امتیاز سؤال</label>
               <input
                 id="score"
@@ -300,7 +296,7 @@ const [optionImageUploading, setOptionImageUploading] = useState<boolean[]>([
               />
             </div>
 
-            <div className="stack">
+            <div className="stack admin-options-section">
               <div
                 style={{
                   display: "flex",
@@ -333,7 +329,7 @@ const [optionImageUploading, setOptionImageUploading] = useState<boolean[]>([
               {options.map((option, index) => (
                 <div
                   key={index}
-                  className="notice stack"
+                  className="notice stack admin-option-card"
                   style={{ gap: 10 }}
                 >
                   <div
@@ -377,7 +373,7 @@ const [optionImageUploading, setOptionImageUploading] = useState<boolean[]>([
                     }}
                   />
 
-                                    <div className="field">
+                                    <div className="field admin-form-field">
                     <label htmlFor={`optionImage-${index}`}>
                       تصویر گزینه {index + 1} (اختیاری)
                     </label>
@@ -471,6 +467,6 @@ const [optionImageUploading, setOptionImageUploading] = useState<boolean[]>([
           </form>
         </div>
       </div>
-    </div>
+    </main>
   );
 }
