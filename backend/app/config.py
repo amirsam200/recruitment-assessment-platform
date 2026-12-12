@@ -1,17 +1,35 @@
 from functools import lru_cache
 import os
+from pathlib import Path
+
 from dotenv import load_dotenv
-# Real environment variables win; .env only fills in what is missing.
-load_dotenv()
+
+_BACKEND_DIR = Path(__file__).resolve().parents[1]
+# Load the backend's own .env regardless of the process working directory.
+# Existing process environment variables still take precedence.
+load_dotenv(dotenv_path=_BACKEND_DIR / ".env", override=False)
+
 DEFAULT_SECRET_KEY = "dev-change-me"
 DEFAULT_ADMIN_PASSWORD = "X13788731m!"
 DEFAULT_DATABASE_URL = "postgresql+asyncpg://okala:okala@localhost:5432/okala_exam"
+
+
 def _required(name: str) -> str:
     """Secrets have no default: fail at startup instead of running with a known value."""
     value = os.getenv(name)
     if not value:
         raise RuntimeError(f"{name} is not set. Add it to backend/.env (see .env.example).")
     return value
+
+
+def resolve_storage_dir(value: str, *, backend_dir: Path = _BACKEND_DIR) -> Path:
+    """Resolve relative storage paths against this backend checkout, never the CWD."""
+    path = Path(value).expanduser()
+    if not path.is_absolute():
+        path = backend_dir / path
+    return path.resolve()
+
+
 class Settings:
     APP_ENV: str = os.getenv("APP_ENV", "development").strip().lower()
     DATABASE_URL: str = os.getenv("DATABASE_URL", DEFAULT_DATABASE_URL)
@@ -33,7 +51,8 @@ class Settings:
     RECORDING_UPLOAD_BASE_URL: str = os.getenv(
         "RECORDING_UPLOAD_BASE_URL", "http://localhost:8000/api/v1/candidate/recordings"
     )
-    RECORDINGS_DIR: str = os.getenv("RECORDINGS_DIR", "./recordings")
+    # Always expose an absolute path so every storage consumer uses one canonical root.
+    RECORDINGS_DIR: str = str(resolve_storage_dir(os.getenv("RECORDINGS_DIR", "./recordings")))
     IMAGE_UPLOAD_DIR: str = os.getenv("IMAGE_UPLOAD_DIR", "./uploads")
     CONSENT_VERSION: str = os.getenv("CONSENT_VERSION", "v1")
     ADMIN_USERNAME: str = os.getenv("ADMIN_USERNAME", "admin")
@@ -42,6 +61,8 @@ class Settings:
     AI_BASE_URL: str | None = os.getenv("AI_BASE_URL") or None
     AI_API_KEY: str | None = os.getenv("AI_API_KEY") or None
     AI_MODEL: str = os.getenv("AI_MODEL", "gpt-4.1-mini")
+
+
 def validate_security_settings(settings: Settings) -> None:
     """Fail closed when production is configured with weak or unsafe settings."""
     if settings.APP_ENV not in {"production", "prod"}:
@@ -55,9 +76,13 @@ def validate_security_settings(settings: Settings) -> None:
         problems.append("DATABASE_URL must not use the development database credentials")
     if not settings.ALLOWED_ORIGINS or any(not origin.startswith("https://") for origin in settings.ALLOWED_ORIGINS):
         problems.append("ALLOWED_ORIGINS must contain only HTTPS frontend origins in production")
+    if not Path(os.getenv("RECORDINGS_DIR", "")).expanduser().is_absolute():
+        problems.append("RECORDINGS_DIR must be an explicitly configured absolute path in production")
 
     if problems:
         raise RuntimeError("Unsafe production configuration: " + "; ".join(problems))
+
+
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
