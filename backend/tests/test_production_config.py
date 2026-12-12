@@ -1,3 +1,4 @@
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -12,7 +13,8 @@ def make_settings(**overrides):
         "ADMIN_PASSWORD": "a-unique-admin-password",
         "DATABASE_URL": "postgresql+asyncpg://app:strong-password@db:5432/okala",
         "ALLOWED_ORIGINS": ["https://hr.example.com"],
-        "RECORDINGS_DIR": "/var/lib/okala/recordings",
+        # Build an absolute path using the host platform's path semantics.
+        "RECORDINGS_DIR": str(Path.cwd() / "var" / "lib" / "okala" / "recordings"),
         "RECORDINGS_DIR_CONFIGURED": True,
     }
     values.update(overrides)
