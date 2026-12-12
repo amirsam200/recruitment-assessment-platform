@@ -28,6 +28,8 @@ export function useAttemptRecorder(attemptId: string, enabled: boolean, initialS
   const [state, setState] = useState<RecorderState>({ cameraId: null, screenId: null, cameraActive: false, screenActive: false });
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [resuming, setResuming] = useState<Record<RecordingType, boolean>>({ CAMERA: false, SCREEN: false });
+  const resumingRef = useRef<Record<RecordingType, boolean>>({ CAMERA: false, SCREEN: false });
   const sessions = useRef<Record<RecordingType, RecordingSession | null>>({ CAMERA: null, SCREEN: null });
   const finishing = useRef<Record<RecordingType, Set<Promise<void>>>>({ CAMERA: new Set(), SCREEN: new Set() });
   const streams = useRef<StreamPair | null>(null);
@@ -81,7 +83,10 @@ export function useAttemptRecorder(attemptId: string, enabled: boolean, initialS
       // before draining the upload queue and closing this exact segment.
       await session.stopped;
       await flushSession(type, session);
-      await api.completeRecording(session.id);
+      const completed = await api.completeRecording(session.id);
+      if (completed.status !== "COMPLETE" || !completed.is_complete) {
+        throw new Error(`${type === "CAMERA" ? "دوربین" : "صفحه‌نمایش"}: سرور این بخش از ضبط را کامل تشخیص نداد. تا تکمیل این بخش، بازیابی یا ثبت نهایی آزمون متوقف می‌شود.`);
+      }
     })();
     session.finishing = task;
     finishing.current[type].add(task);
@@ -156,7 +161,13 @@ export function useAttemptRecorder(attemptId: string, enabled: boolean, initialS
       }
     });
     recorder.addEventListener("stop", resolveStopped, { once: true });
-    recorder.addEventListener("error", () => setError(`${type === "CAMERA" ? "دوربین" : "صفحه‌نمایش"}: خطا در ضبط.`), { once: true });
+    recorder.addEventListener("error", () => {
+      setError(`${type === "CAMERA" ? "دوربین" : "صفحه‌نمایش"}: خطا در ضبط؛ تلاش برای ارسال داده‌های نهایی و بستن این بخش انجام می‌شود.`);
+      // MediaRecorder emits its final dataavailable/stop sequence after an
+      // error. Route it through the same finalizer so the segment is not left
+      // open for the next start request to mark INCOMPLETE as abandoned.
+      void finishSession(type, session).catch(() => undefined);
+    }, { once: true });
     recorder.start(10000);
 
     setState((old) => ({
@@ -209,6 +220,9 @@ export function useAttemptRecorder(attemptId: string, enabled: boolean, initialS
   }, [acquire, startWithStreams]);
 
   const resume = useCallback(async (type: RecordingType) => {
+    if (resumingRef.current[type]) return;
+    resumingRef.current[type] = true;
+    setResuming((old) => ({ ...old, [type]: true }));
     const previousStreams = streams.current;
     let newStream: MediaStream | null = null;
     try {
@@ -238,6 +252,8 @@ export function useAttemptRecorder(attemptId: string, enabled: boolean, initialS
       }
       await Promise.all([...finishing.current[type]].map((task) => task.catch(() => undefined)));
       await startOne(type, newStream);
+      // A successful recovery supersedes any stale warning from the interruption.
+      setError("");
 
       // A single resumed stream must not clear a pause if the other stream is
       // still interrupted. The server closes the pause only after this event.
@@ -252,6 +268,9 @@ export function useAttemptRecorder(attemptId: string, enabled: boolean, initialS
       newStream?.getTracks().forEach((track) => track.stop());
       streams.current = previousStreams;
       setError(`بازگشت ${type === "SCREEN" ? "صفحه‌نمایش" : "دوربین"} انجام نشد. ابتدا اتصال شبکه و مجوز ضبط را بررسی کنید.`);
+    } finally {
+      resumingRef.current[type] = false;
+      setResuming((old) => ({ ...old, [type]: false }));
     }
   }, [finishSession, logEvent, startOne]);
 
@@ -310,5 +329,5 @@ export function useAttemptRecorder(attemptId: string, enabled: boolean, initialS
     }
   }, [stopOne]);
 
-  return { state, notice, error, startFromUserGesture, resume, stopAndCompleteAll };
+  return { state, notice, error, resuming, startFromUserGesture, resume, stopAndCompleteAll };
 }

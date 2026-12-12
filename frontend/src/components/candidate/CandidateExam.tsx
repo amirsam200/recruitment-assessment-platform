@@ -276,8 +276,8 @@ export function CandidateExam({
               {state.attempt.paused_at && <div style={{ marginTop: 6 }}>مهلت بازیابی تقریبی: {formatTime(pauseSecondsLeft)}</div>}
               {state.attempt.paused_at && (
                 <div className="actions" style={{ marginTop: 10 }}>
-                  {!recorder.state.screenActive && <button className="btn secondary" onClick={() => void recorder.resume("SCREEN")}>بازگردانی صفحه‌نمایش</button>}
-                  {!recorder.state.cameraActive && <button className="btn secondary" onClick={() => void recorder.resume("CAMERA")}>بازگردانی دوربین</button>}
+                  {!recorder.state.screenActive && <button className="btn secondary" disabled={recorder.resuming.SCREEN} onClick={() => void recorder.resume("SCREEN")}>{recorder.resuming.SCREEN ? "در حال بازگردانی..." : "بازگردانی صفحه‌نمایش"}</button>}
+                  {!recorder.state.cameraActive && <button className="btn secondary" disabled={recorder.resuming.CAMERA} onClick={() => void recorder.resume("CAMERA")}>{recorder.resuming.CAMERA ? "در حال بازگردانی..." : "بازگردانی دوربین"}</button>}
                 </div>
               )}
             </div>
