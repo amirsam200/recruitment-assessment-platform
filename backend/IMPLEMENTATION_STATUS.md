@@ -18,13 +18,14 @@ This document describes the current `main` branch, not the original skeleton che
 12. Excel export with candidate, answer, event, recording, and HR decision details.
 13. Operational dashboard indicators.
 14. Optional constrained AI event summaries and report-query intents.
+15. Tracked SQL migration runner with PostgreSQL advisory locking, per-migration transactions, SHA-256 history, and checksum drift detection.
 
 ## Latest validation on main
 
-Validated commit: `fc5b652594e870b772bd1d1182f1d88b59cae556`.
+Latest main commit before the migration-runner PR: `6c4cf7443ef25074b6d9680ff98a5c60f762c550`.
 
-- Backend CI: **231 passed, 2 warnings**; `compileall` passed.
-- Frontend CI TypeScript check passed.
+- Backend CI: **235 passed, 2 warnings**; `compileall` passed.
+- Frontend CI TypeScript check and Next.js production build passed.
 - Local Windows validation on this commit: `npm ci`, `npx --no-install tsc --noEmit`, and `npm run build` passed.
 - Manual browser validation on this commit: recording upload was blocked, the block was removed, retry succeeded, both camera and screen recordings reached `COMPLETE`, both played inline in HR, and the captured content covered the period before and after the upload interruption.
 
@@ -54,10 +55,11 @@ pip install -r requirements.txt
 copy .env.example .env
 ```
 
-Set unique `SECRET_KEY` and `ADMIN_PASSWORD` values in `.env`, then start PostgreSQL and the API:
+Set unique `SECRET_KEY` and `ADMIN_PASSWORD` values in `.env`, then start PostgreSQL, apply tracked migrations, and start the API:
 
 ```powershell
 docker compose up -d
+python -m app.migrate
 uvicorn app.main:app --reload --port 8000
 ```
 

@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 
 from .config import get_settings, validate_security_settings
-from .db import Base, get_engine, get_sessionmaker
+from .db import get_engine, get_sessionmaker
 from .error_middleware import UnhandledErrorMiddleware
 from .logging_setup import setup_logging
 from .models import HRUser
@@ -28,8 +28,7 @@ async def lifespan(app: FastAPI):
     Path(settings.RECORDINGS_DIR).mkdir(parents=True, exist_ok=True)
     Path(settings.IMAGE_UPLOAD_DIR).mkdir(parents=True, exist_ok=True)
     engine = get_engine()
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+    # Schema creation and upgrades are handled by the one-off app.migrate command.
     async with get_sessionmaker()() as db:
         admin = await db.scalar(select(HRUser).where(HRUser.username == settings.ADMIN_USERNAME))
         if not admin:

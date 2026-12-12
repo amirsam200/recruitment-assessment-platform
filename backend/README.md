@@ -33,10 +33,12 @@ python -m venv .venv
 pip install -r requirements.txt
 copy .env.example .env   # Windows
 # cp .env.example .env   # Linux/macOS
+docker compose up -d
+python -m app.migrate
 uvicorn app.main:app --reload --port 8000
 ```
 
-در فایل `.env` حداقل `SECRET_KEY` و `ADMIN_PASSWORD` را تنظیم کنید. API در اولین startup جدول‌های لازم را ایجاد و کاربر HR اولیه را در صورت نیاز آماده می‌کند. ساختار جدول‌های موجود با `create_all` به‌روزرسانی نمی‌شود؛ برای تغییرات schema از Migration استفاده کنید.
+در فایل `.env` حداقل `SECRET_KEY` و `ADMIN_PASSWORD` را تنظیم کنید. پیش از اجرای API، فرمان `python -m app.migrate` را اجرا کنید. این فرمان جدول‌های پایه‌ایِ ایجادنشده را می‌سازد و Migrationهای SQL را به‌ترتیب اعمال و در `schema_migrations` ثبت می‌کند. API هنگام Startup دیگر Schema را تغییر نمی‌دهد و فقط کاربر HR اولیه را در صورت نیاز آماده می‌کند.
 
 ### PostgreSQL
 
@@ -46,19 +48,13 @@ docker compose up -d
 
 ## Database migrations
 
-Migrationهای SQL به‌ترتیب شماره اجرا می‌شوند. برای دیتابیس موجود، پیش از اجرای نسخه Backend که به آن‌ها وابسته است، Migrationهای اعمال‌نشده را اجرا کنید:
+Migrationهای SQL به‌ترتیب شماره و با فرمان `python -m app.migrate` اجرا می‌شوند. تاریخچه، نام فایل و SHA-256 هر Migration در جدول `schema_migrations` ذخیره می‌شود. اجرای مجدد فرمان بی‌خطر است: Migrationهای ثبت‌شده دوباره اجرا نمی‌شوند و اگر محتوای Migration اعمال‌شده تغییر کرده باشد، اجرا متوقف می‌شود. برای دیتابیس موجود نیز همین فرمان را یک‌بار پیش از انتشار نسخه Backend اجرا کنید؛ Migrationهای فعلی با `IF NOT EXISTS` نوشته شده‌اند تا بتوان تاریخچه اجرای دستی قبلی را بدون تغییر دوباره Schema ثبت کرد:
 
 1. `migrations/001_add_option_image_url.sql`
 2. `migrations/002_add_candidate_link_encrypted_token.sql`
 3. `migrations/003_add_attempt_pause_and_session_fields.sql`
 
-نمونه اجرای یک فایل در Windows PowerShell، از پوشه `backend`:
-
-```powershell
-Get-Content .\migrations\003_add_attempt_pause_and_session_fields.sql | docker exec -i okala-postgres psql -v ON_ERROR_STOP=1 -U okala -d okala_exam
-```
-
-نام و شماره Migrationها را مجدداً استفاده نکنید. برای schema تازه، ابتدا وضعیت ایجاد جدول‌ها و enumها را با نسخه جاری کد بررسی کنید.
+برای استقرار Production، این فرمان را به‌عنوان مرحله مستقل و فقط یک‌بار در هر Release، پیش از بالا آوردن Workerهای جدید اجرا کنید. قفل Advisory در PostgreSQL اجرای هم‌زمان Migrationها را سریالی می‌کند. اجرای فرمان به اتصال دیتابیس با مجوز ایجاد جدول و تغییر Schema نیاز دارد.
 
 ## داده دمو
 
