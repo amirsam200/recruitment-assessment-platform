@@ -38,10 +38,17 @@ def now_utc():
     return datetime.now(timezone.utc)
 
 
-async def get_owned_exam(db: AsyncSession, exam_id: UUID, user: HRUser) -> Exam:
-    result = await db.execute(
-        select(Exam).where(Exam.id == exam_id, Exam.created_by == user.id).options(selectinload(Exam.questions).selectinload(Question.options))
+async def get_owned_exam(
+    db: AsyncSession, exam_id: UUID, user: HRUser, *, for_update: bool = False
+) -> Exam:
+    stmt = (
+        select(Exam)
+        .where(Exam.id == exam_id, Exam.created_by == user.id)
+        .options(selectinload(Exam.questions).selectinload(Question.options))
     )
+    if for_update:
+        stmt = stmt.with_for_update()
+    result = await db.execute(stmt)
     exam = result.scalar_one_or_none()
     if not exam:
         raise api_error("EXAM_NOT_FOUND", "Exam not found.", status.HTTP_404_NOT_FOUND)
@@ -106,7 +113,9 @@ async def publish_exam(exam_id: UUID, user: HRUser = Depends(get_current_hr), db
 
 @router.post("/exams/{exam_id}/cancel", response_model=ExamOut)
 async def cancel_exam(exam_id: UUID, user: HRUser = Depends(get_current_hr), db: AsyncSession = Depends(get_db)):
-    exam = await get_owned_exam(db, exam_id, user)
+    # Serialize cancellation against candidate start/verification, which lock
+    # this same exam row before creating or activating an attempt.
+    exam = await get_owned_exam(db, exam_id, user, for_update=True)
     if exam.status == ExamStatus.CANCELLED:
         return exam
     active = await db.scalar(

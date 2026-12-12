@@ -101,6 +101,24 @@ def ensure_link_open(link: CandidateLink) -> None:
         raise api_error("LINK_LOCKED", "Identity verification is temporarily locked.", status.HTTP_429_TOO_MANY_REQUESTS)
 
 
+async def lock_link_exam(db: AsyncSession, link: CandidateLink) -> Exam:
+    """Lock and refresh the exam row before a candidate lifecycle transition.
+
+    Cancellation takes the same row lock. This makes the published-state check
+    and attempt activation/creation mutually exclusive with cancellation.
+    """
+    exam = await db.scalar(
+        select(Exam)
+        .where(Exam.id == link.exam_id)
+        .options(selectinload(Exam.questions).selectinload(Question.options))
+        .execution_options(populate_existing=True)
+        .with_for_update()
+    )
+    if not exam:
+        raise api_error("EXAM_NOT_FOUND", "Exam not found.", status.HTTP_404_NOT_FOUND)
+    return exam
+
+
 def set_candidate_cookie(response: Response, attempt_id: UUID, sid: str | None = None) -> None:
     settings = get_settings()
     ttl = settings.CANDIDATE_SESSION_TTL_SECONDS
@@ -143,6 +161,7 @@ async def verify_identity(
     # Lock the invitation row before checking failures or creating/replacing a session.
     # This serializes first-attempt creation and concurrent browser verification.
     link = await get_link(db, token, for_update=True)
+    await lock_link_exam(db, link)
     ensure_link_open(link)
     if not payload.email and not payload.phone:
         raise api_error("IDENTITY_REQUIRED", "Email or phone is required.")
@@ -187,14 +206,24 @@ async def verify_identity(
 @router.post("/candidate-links/{token}/consent", response_model=ConsentResponse)
 async def consent(token: str, payload: ConsentRequest, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
     link = await get_link(db, token)
+    await lock_link_exam(db, link)
     ensure_link_open(link)
     if not link.attempt:
+        raise api_error("IDENTITY_REQUIRED", "Identity verification must be completed first.", status.HTTP_403_FORBIDDEN)
+    # Refresh and lock the attempt after the exam lock so consent and start
+    # observe a consistent state when requests arrive concurrently.
+    attempt = await db.scalar(
+        select(Attempt)
+        .where(Attempt.id == link.attempt.id)
+        .execution_options(populate_existing=True)
+        .with_for_update()
+    )
+    if not attempt:
         raise api_error("IDENTITY_REQUIRED", "Identity verification must be completed first.", status.HTTP_403_FORBIDDEN)
     if not payload.accepted:
         raise api_error("CONSENT_REQUIRED", "Recording consent is required before the exam can start.", status.HTTP_403_FORBIDDEN)
     if payload.consent_version != get_settings().CONSENT_VERSION:
         raise api_error("CONSENT_VERSION_UNSUPPORTED", "The consent version is not supported.")
-    attempt = link.attempt
     attempt.consent_accepted = True
     attempt.consent_version = payload.consent_version
     attempt.consent_accepted_at = utcnow()
@@ -206,8 +235,19 @@ async def consent(token: str, payload: ConsentRequest, request: Request, respons
 @router.post("/candidate-links/{token}/start", response_model=CandidateAttemptOut)
 async def start_attempt(token: str, payload: StartAttemptRequest, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
     link = await get_link(db, token)
+    await lock_link_exam(db, link)
     ensure_link_open(link)
-    attempt = link.attempt
+    if not link.attempt:
+        raise api_error("IDENTITY_REQUIRED", "Identity verification must be completed first.", status.HTTP_403_FORBIDDEN)
+
+    # Re-read the attempt under a row lock after acquiring the exam lock.
+    # This also serializes two near-simultaneous start requests for one link.
+    attempt = await db.scalar(
+        select(Attempt)
+        .where(Attempt.id == link.attempt.id)
+        .execution_options(populate_existing=True)
+        .with_for_update()
+    )
     if not attempt:
         raise api_error("IDENTITY_REQUIRED", "Identity verification must be completed first.", status.HTTP_403_FORBIDDEN)
     if not attempt.consent_accepted:
