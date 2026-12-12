@@ -165,3 +165,10 @@ export interface AIQueryOut {
   answer_source: "model" | "template" | null;
   reason: string | null;
 }
+
+
+export interface AISummaryOut {
+  available: boolean;
+  summary: string | null;
+  reason: string | null;
+}

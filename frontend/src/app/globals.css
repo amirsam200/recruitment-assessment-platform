@@ -619,3 +619,17 @@ a { color: inherit; }
 .candidate-exam-panel .option img{max-width:100%;max-height:180px;object-fit:contain}
 .candidate-entry-page .error,.candidate-exam-page .error{border-radius:11px}
 @media(max-width:650px){.candidate-entry-page,.candidate-exam-page{padding:15px 11px 26px}.candidate-entry-card,.candidate-exam-panel{padding:19px;border-radius:16px;gap:17px}.candidate-exam-summary{grid-template-columns:1fr}.candidate-exam-statusbar{align-items:flex-start;flex-direction:column}.candidate-entry-primary{width:100%}}
+
+
+/* HR AI event summary */
+.ai-summary-panel{display:grid;gap:12px;padding:15px;border:1px solid var(--border);border-radius:13px;background:#fbfcfd}
+.ai-summary-toolbar{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.ai-summary-toolbar p{margin:0;font-size:11px;line-height:1.9;max-width:680px}
+.ai-summary-toolbar .btn{white-space:nowrap;font-size:11px}
+.ai-summary-result{display:grid;gap:7px;padding:15px;border:1px solid #cfe8dc;border-radius:11px;background:#f5fbf7;color:#245b43;line-height:2}
+.ai-summary-result p,.ai-summary-result small{margin:0}
+.ai-summary-result p{font-size:12px}
+.ai-summary-result small,.ai-summary-panel .warning small{font-size:10px;opacity:.85}
+.ai-summary-panel .warning{font-size:11px}
+.ai-summary-panel .warning p{margin:5px 0}
+@media(max-width:650px){.ai-summary-toolbar{align-items:stretch;flex-direction:column}.ai-summary-toolbar .btn{width:100%}}

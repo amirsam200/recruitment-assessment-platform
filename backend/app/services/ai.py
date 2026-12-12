@@ -111,24 +111,87 @@ def summary_is_safe(text: str, input_names: set[str]) -> bool:
     return True
 
 
+EVENT_LABELS_FA = {
+    "TabHidden": "خروج از تب آزمون",
+    "TabVisible": "بازگشت به تب آزمون",
+    "CopyAttempt": "تلاش برای کپی",
+    "PasteAttempt": "تلاش برای چسباندن",
+    "CutAttempt": "تلاش برای برش متن",
+    "Idle": "شروع عدم فعالیت",
+    "IdleEnded": "پایان عدم فعالیت",
+    "FullscreenExit": "خروج از حالت تمام‌صفحه",
+    "CameraStopped": "قطع دوربین",
+    "ScreenShareStopped": "قطع اشتراک صفحه",
+    "RecordingGap": "ازسرگیری ضبط",
+    "NetworkDisconnected": "قطع شبکه",
+    "NetworkRestored": "اتصال مجدد شبکه",
+    "Reentered": "ورود مجدد داوطلب",
+    "ConcurrentSessionBlocked": "مسدودشدن ورود هم‌زمان",
+}
+
+
+def _persian_number(value: int | float) -> str:
+    raw = f"{value:g}" if isinstance(value, float) else str(value)
+    return raw.translate(str.maketrans("0123456789.", "۰۱۲۳۴۵۶۷۸۹٫"))
+
+
+def summarize_events_with_rules(events: list[dict[str, Any]]) -> str:
+    """Build a factual Persian summary using only event type, Tehran time and duration."""
+    if not events:
+        return NO_EVENTS_SUMMARY
+
+    counts: dict[str, int] = {}
+    for item in events:
+        label = EVENT_LABELS_FA.get(item["type"], item["type"])
+        counts[label] = counts.get(label, 0) + 1
+
+    total = len(events)
+    parts = [f"{label}: {_persian_number(count)}" for label, count in counts.items()]
+    lines = [
+        f"در مجموع {_persian_number(total)} رخداد نظارتی ثبت شده است.",
+        "تفکیک رخدادها: " + "، ".join(parts) + ".",
+    ]
+
+    # Keep the narrative bounded for long attempts; the raw event list remains available.
+    for item in events[:8]:
+        label = EVENT_LABELS_FA.get(item["type"], item["type"])
+        detail = f"{label} در ساعت {item['started_at']} ثبت شده است"
+        duration = item.get("duration_ms")
+        if duration is not None:
+            seconds = round(max(0, duration) / 1000, 1)
+            detail += f"؛ مدت ثبت‌شده {_persian_number(seconds)} ثانیه"
+        lines.append(detail + ".")
+
+    if total > 8:
+        lines.append(f"{_persian_number(total - 8)} رخداد دیگر در فهرست کامل پایین صفحه قابل مشاهده است.")
+    lines.append("این رخدادها به‌تنهایی اثبات‌کننده تخلف نیستند و صرفاً می‌توانند مبنای بازبینی انسانی باشند.")
+    return "\n".join(lines)
+
+
 async def summarize_events_with_optional_provider(
     events: list[dict[str, Any]],
 ) -> tuple[bool, str | None, str | None]:
-    """Returns (available, summary, reason)."""
-    if not events:
-        return True, NO_EVENTS_SUMMARY, None  # deterministic, no network call (AC2)
+    """Use deterministic rules by default; optionally use an LLM when explicitly configured."""
+    safe_events = [{k: e.get(k) for k in SUMMARY_FIELDS} for e in events]
+    if not safe_events:
+        return True, NO_EVENTS_SUMMARY, None
+
+    settings = get_settings()
+    engine = getattr(settings, "AI_ENGINE", "rules")
+    if engine != "provider":
+        return True, summarize_events_with_rules(safe_events), None
+
     if not provider_configured():
-        return False, None, SUMMARY_UNAVAILABLE
-    safe_events = [{k: e.get(k) for k in SUMMARY_FIELDS} for e in events]  # defence in depth
+        return True, summarize_events_with_rules(safe_events), None
+
     user = "رخدادها (JSON):\n" + json.dumps(safe_events, ensure_ascii=False)
     try:
         text = await _chat(SUMMARY_SYSTEM_PROMPT, user)
     except Exception:
-        return False, None, SUMMARY_UNAVAILABLE  # AI-FR-03
+        return True, summarize_events_with_rules(safe_events), None
     if not summary_is_safe(text, {e["type"] for e in safe_events}):
-        return False, None, SUMMARY_UNAVAILABLE
+        return True, summarize_events_with_rules(safe_events), None
     return True, text, None
-
 
 # --- report query (AI-FR-04) ---
 
@@ -231,7 +294,7 @@ async def _compute(db: AsyncSession, exam_id: UUID, intent: str) -> dict[str, An
 
 async def answer_report(intent: str, result: dict[str, Any]) -> tuple[str, str]:
     """(answer, answer_source). The model only phrases; on any problem the template answers."""
-    if provider_configured():
+    if getattr(get_settings(), "AI_ENGINE", "rules") == "provider" and provider_configured():
         user = f"نوع گزارش: {intent}\nنتیجه (JSON):\n" + json.dumps(result, ensure_ascii=False)
         try:
             return await _chat(REPORT_SYSTEM_PROMPT, user), "model"

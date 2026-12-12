@@ -11,6 +11,7 @@ import type {
   RecordingStartResponse,
   RecordingType,
   HRDashboardSummary,
+  AISummaryOut,
 } from "@/types/api";
 
 import type {
@@ -225,6 +226,9 @@ export const api = {
 
   getHRAttemptDetail: (attemptId: string) =>
     request<AttemptDetailOut>(`/hr/attempts/${encodeURIComponent(attemptId)}`),
+
+  getAttemptAISummary: (attemptId: string) =>
+    request<AISummaryOut>(`/hr/attempts/${encodeURIComponent(attemptId)}/ai-summary`, { method: "POST" }),
 
   setHRDecision: (attemptId: string, payload: HRDecisionRequest) =>
     request<HRDecisionOut>(`/hr/attempts/${encodeURIComponent(attemptId)}/decision`, {

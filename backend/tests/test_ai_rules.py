@@ -24,6 +24,7 @@ def run(coro):
 def no_provider(monkeypatch):
     monkeypatch.setattr(get_settings(), "AI_BASE_URL", None)
     monkeypatch.setattr(get_settings(), "AI_API_KEY", None)
+    monkeypatch.setattr(get_settings(), "AI_ENGINE", "rules")
 
 
 @pytest.fixture
@@ -31,6 +32,7 @@ def provider(monkeypatch):
     """Configured provider whose HTTP calls go to a MockTransport; returns the captured requests."""
     monkeypatch.setattr(get_settings(), "AI_BASE_URL", "http://ai.test/v1")
     monkeypatch.setattr(get_settings(), "AI_API_KEY", "test-key")
+    monkeypatch.setattr(get_settings(), "AI_ENGINE", "provider")
     calls: list[dict] = []
     state = {"reply": "خلاصه‌ی آزمایشی.", "status": 200}
 
@@ -69,16 +71,21 @@ def test_no_events_needs_no_model(provider):
 
 
 # AC3: provider missing or failing -> unavailable with Persian message
-def test_provider_not_configured(no_provider):
+def test_provider_not_configured_uses_deterministic_rules(no_provider):
     data = ai.build_event_summary_input([event(EventType.TAB_HIDDEN, UTC_10)])
-    assert run(ai.summarize_events_with_optional_provider(data)) == (False, None, ai.SUMMARY_UNAVAILABLE)
+    available, summary, reason = run(ai.summarize_events_with_optional_provider(data))
+    assert available is True and reason is None
+    assert "خروج از تب آزمون" in summary
+    assert "اثبات‌کننده تخلف نیستند" in summary
 
 
-def test_provider_error(provider):
+def test_provider_error_falls_back_to_rules(provider):
     _, state = provider
     state["status"] = 500
     data = ai.build_event_summary_input([event(EventType.TAB_HIDDEN, UTC_10)])
-    assert run(ai.summarize_events_with_optional_provider(data)) == (False, None, ai.SUMMARY_UNAVAILABLE)
+    available, summary, reason = run(ai.summarize_events_with_optional_provider(data))
+    assert available is True and reason is None
+    assert "خروج از تب آزمون" in summary
 
 
 def test_provider_success(provider):
@@ -179,8 +186,29 @@ def test_unsafe_summary_is_discarded(provider, reply):
     _, state = provider
     state["reply"] = reply
     data = ai.build_event_summary_input([event(EventType.TAB_HIDDEN, UTC_10)])
-    assert run(ai.summarize_events_with_optional_provider(data)) == (False, None, ai.SUMMARY_UNAVAILABLE)
+    available, summary, reason = run(ai.summarize_events_with_optional_provider(data))
+    assert available is True and reason is None
+    assert "خروج از تب آزمون" in summary
 
 
 def test_guard_keeps_names_that_were_in_the_input():
     assert ai.summary_is_safe("یک TabHidden ثبت شد؛ نشانه‌ی بازبینی است نه تقلب.", {"TabHidden"})
+
+
+def test_rule_summary_is_factual_and_bounded(no_provider):
+    data = [
+        {"type": "CameraStopped", "started_at": "2026-12-06 13:30:00", "duration_ms": None},
+        {"type": "RecordingGap", "started_at": "2026-12-06 13:30:18", "duration_ms": 18000},
+        {"type": "TabHidden", "started_at": "2026-12-06 13:31:00", "duration_ms": None},
+    ]
+    summary = ai.summarize_events_with_rules(data)
+    assert "۳ رخداد" in summary
+    assert "قطع دوربین" in summary
+    assert "ازسرگیری ضبط" in summary
+    assert "۱۸ ثانیه" in summary
+    assert "خروج از تب آزمون" in summary
+    assert "اثبات‌کننده تخلف نیستند" in summary
+
+
+def test_rule_summary_empty_events():
+    assert ai.summarize_events_with_rules([]) == ai.NO_EVENTS_SUMMARY

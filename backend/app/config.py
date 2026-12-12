@@ -62,6 +62,8 @@ class Settings:
     ADMIN_NAME: str = os.getenv("ADMIN_NAME", "Okala HR Admin")
     AI_BASE_URL: str | None = os.getenv("AI_BASE_URL") or None
     AI_API_KEY: str | None = os.getenv("AI_API_KEY") or None
+    # Rules are deterministic and require no external provider. Set to "provider" to opt in to an LLM.
+    AI_ENGINE: str = os.getenv("AI_ENGINE", "rules").strip().lower()
     AI_MODEL: str = os.getenv("AI_MODEL", "gpt-4.1-mini")
 
 

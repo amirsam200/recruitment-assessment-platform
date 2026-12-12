@@ -12,6 +12,14 @@ const decisions: Record<HRDecisionValue,string> = { ACCEPT:"تأیید داوط�
 const recordingTypes: Record<RecordingType,string> = { CAMERA:"دوربین", SCREEN:"صفحه‌نمایش" };
 const recordingStatuses: Record<string,string> = { RECORDING:"در حال ضبط", COMPLETE:"کامل", INCOMPLETE:"ناقص", INTERRUPTED:"قطع‌شده" };
 const date = (v:string|null|undefined) => v ? new Intl.DateTimeFormat("fa-IR",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Tehran"}).format(new Date(v)) : "ثبت نشده";
+const formatSummaryDates = (value:string) => value.replace(/\b(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):\d{2}\b/g, (_match, year:string, month:string, day:string, hour:string, minute:string) => {
+  // The backend timestamp is already Tehran wall time; treat its calendar date as UTC
+  // so the browser locale/time zone cannot shift the day before Persian formatting.
+  const calendarDate = new Date(Date.UTC(Number(year), Number(month)-1, Number(day)));
+  const persianDate = new Intl.DateTimeFormat("fa-IR-u-ca-persian", { dateStyle:"medium", timeZone:"UTC" }).format(calendarDate);
+  const persianTime = `${hour}:${minute}`.replace(/[0-9]/g, digit => "۰۱۲۳۴۵۶۷۸۹"[Number(digit)]);
+  return `${persianDate}، ساعت ${persianTime}`;
+});
 const score = (v:string|number|null) => v == null ? "محاسبه نشده" : new Intl.NumberFormat("fa-IR",{maximumFractionDigits:2}).format(Number(v));
 const canDecide = (s:AttemptStatus) => ["SUBMITTED","TIMED_OUT","INTERRUPTED"].includes(s);
 const statusTone = (s:AttemptStatus) => s==="SUBMITTED" ? "good" : s==="TIMED_OUT"||s==="INTERRUPTED" ? "warn" : s==="IN_PROGRESS" ? "live" : "neutral";
@@ -25,6 +33,10 @@ export default function HRAttemptDetailPage() {
   const [error,setError] = useState("");
   const [saving,setSaving] = useState(false);
   const [decisionError,setDecisionError] = useState("");
+  const [aiSummaryLoading,setAiSummaryLoading] = useState(false);
+  const [aiSummary,setAiSummary] = useState<string | null>(null);
+  const [aiSummaryMessage,setAiSummaryMessage] = useState("");
+  const [aiSummaryUnavailable,setAiSummaryUnavailable] = useState(false);
 
   const load = useCallback(async()=>{
     setLoading(true); setError("");
@@ -38,6 +50,31 @@ export default function HRAttemptDetailPage() {
     } finally {setLoading(false);}
   },[attemptId,router]);
   useEffect(()=>{void load();},[load]);
+
+  async function generateAISummary() {
+    setAiSummaryLoading(true);
+    setAiSummary(null);
+    setAiSummaryMessage("");
+    setAiSummaryUnavailable(false);
+    try {
+      const result = await api.getAttemptAISummary(attemptId);
+      if (result.available && result.summary) {
+        setAiSummary(result.summary);
+      } else {
+        setAiSummaryUnavailable(true);
+        setAiSummaryMessage(result.reason || "تهیه خلاصه انجام نشد؛ فهرست خام رخدادها را بررسی کنید.");
+      }
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) {
+        router.replace("/login");
+        return;
+      }
+      setAiSummaryUnavailable(true);
+      setAiSummaryMessage(e instanceof Error ? e.message : "تولید خلاصه تحلیلی رخدادها ناموفق بود.");
+    } finally {
+      setAiSummaryLoading(false);
+    }
+  }
 
   async function decide(value:HRDecisionValue) {
     if(!detail || !canDecide(detail.attempt.status)) return;
@@ -135,6 +172,16 @@ export default function HRAttemptDetailPage() {
       <div className="attempt-section-heading">
         <div><span className="eyebrow">گزارش نظارتی</span><h2>رویدادهای ثبت‌شده</h2><p>فعالیت‌ها و تغییر وضعیت‌های ثبت‌شده در طول آزمون</p></div>
         <span className="attempt-section-count">{score(detail.events.length)} رویداد</span>
+      </div>
+      <div className="ai-summary-panel">
+        <div className="ai-summary-toolbar">
+          <p className="muted">خلاصه به‌صورت خودکار و بر اساس نوع، زمان و مدت رخدادها تهیه می‌شود. رخدادها به‌تنهایی اثبات تخلف نیستند.</p>
+          <button className="btn secondary" onClick={() => void generateAISummary()} disabled={aiSummaryLoading || detail.events.length === 0}>
+            {aiSummaryLoading ? "در حال تحلیل رخدادها..." : aiSummary ? "تهیه دوباره خلاصه" : "تهیه خلاصه تحلیلی"}
+          </button>
+        </div>
+        {aiSummary && <div className="ai-summary-result" role="status"><strong>خلاصه تحلیلی رخدادها</strong><p>{formatSummaryDates(aiSummary)}</p><small>این خلاصه ابزار کمکی برای بازبینی است و جایگزین ارزیابی انسانی نیست.</small></div>}
+        {aiSummaryUnavailable && <div className="warning" role="status"><strong>تهیه خلاصه انجام نشد</strong><p>{aiSummaryMessage}</p><small>می‌توانید فهرست رخدادهای ثبت‌شده در ادامه را بررسی کنید.</small></div>}
       </div>
       {detail.events.length===0?<div className="attempt-empty"><span>✓</span><strong>رویدادی ثبت نشده است</strong><p>برای این تلاش، رویداد نظارتی‌ای دریافت نشده است.</p></div>:<div className="attempt-event-list">{detail.events.map(e=><article key={e.id} className="attempt-event-row">
         <span className="attempt-event-marker"/>
