@@ -12,6 +12,7 @@ def make_settings(**overrides):
         "ADMIN_PASSWORD": "a-unique-admin-password",
         "DATABASE_URL": "postgresql+asyncpg://app:strong-password@db:5432/okala",
         "ALLOWED_ORIGINS": ["https://hr.example.com"],
+        "RECORDINGS_DIR": "/var/lib/okala/recordings",
     }
     values.update(overrides)
     return SimpleNamespace(**values)
@@ -31,6 +32,8 @@ def test_production_settings_accept_strong_unique_values():
         {"DATABASE_URL": "postgresql+asyncpg://okala:okala@localhost:5432/okala_exam"},
         {"ALLOWED_ORIGINS": ["http://localhost:3000"]},
         {"ALLOWED_ORIGINS": []},
+        {"RECORDINGS_DIR": "recordings"},
+        {"RECORDINGS_DIR": ""},
     ],
 )
 def test_production_settings_reject_development_credentials(overrides):
