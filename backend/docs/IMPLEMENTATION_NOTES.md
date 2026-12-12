@@ -1,58 +1,45 @@
-# Implementation Notes
+# یادداشت‌های پیاده‌سازی
 
-## What is requirement-derived vs implementation choice?
+## مرزهای الزام محصول
 
-### Requirement-derived
-- Candidate sees no questions/options before the attempt reaches `IN_PROGRESS`.
-- Candidate does not receive answer key or score.
-- Question order is randomized per attempt and then fixed.
-- Answers are saved immediately on the server.
-- Server deadline is authoritative.
-- Events are stored with type and server start time.
-- Camera and screen are separate recordings.
-- HR decision is manual and independent from event count.
-- AI is limited to event summary and four supported report categories.
+- سؤال‌ها و گزینه‌ها پیش از شروع معتبر تلاش در اختیار داوطلب قرار نمی‌گیرند.
+- پاسخ داوطلب شامل کلید پاسخ یا بارم نیست.
+- ترتیب سؤال‌ها برای هر تلاش تعیین و در دیتابیس پایدار می‌شود.
+- پاسخ‌ها در Backend ذخیره می‌شوند و deadline سرور مرجع است.
+- دوربین و صفحه به‌عنوان جریان‌های ضبط جداگانه ثبت می‌شوند و هر جریان می‌تواند چند segment داشته باشد.
+- تصمیم HR دستی است.
+- AI محدود به خلاصه رخداد و چهار نوع پرسش گزارشی است.
 
-### MVP implementation choices
-- PostgreSQL UUID primary keys.
-- Async SQLAlchemy + asyncpg.
-- HttpOnly cookie session is recommended for HR authentication.
-- Candidate token is stored as a hash in DB.
-- Recording bytes live in object storage; DB keeps `storage_key` and metadata.
-- `AttemptQuestion` persists per-attempt question order.
-- `preflight` is stored as JSONB on Attempt to keep the MVP schema small.
-- Only the latest HR decision is stored.
+## انتخاب‌های پیاده‌سازی MVP
 
-## Important security boundary
+- FastAPI و SQLAlchemy 2 async
+- PostgreSQL و شناسه‌های UUID
+- نشست HR و داوطلب با کوکی HttpOnly امضاشده
+- hash توکن دعوت برای lookup و نسخه رمز‌شده برای بازیابی لینک
+- ذخیره ترتیب سؤال در `AttemptQuestion`
+- نگهداری preflight به‌صورت JSONB
+- ذخیره فایل ضبط و تصویر روی دیسک محلی در مسیرهای قابل تنظیم
+- خروجی Excel با OpenPyXL
+- Provider هوش مصنوعی اختیاری با fallback قطعی
 
-Do not serialize SQLAlchemy `Question` objects directly into candidate responses. Candidate response schemas are deliberately separate from HR question schemas.
+## مرزهای امنیتی
 
-## Important time boundary
+- مدل SQLAlchemy سؤال را مستقیماً در پاسخ داوطلب serialize نکنید؛ schema داوطلب باید مستقل از schema HR بماند.
+- هیچ تصمیم استخدامی را از شمار رخدادها یا خروجی AI استنتاج نکنید.
+- هر endpoint HR باید مالکیت آزمون/تلاش را برای HR جاری کنترل کند.
+- در درخواست‌های تغییردهنده وضعیت، Origin/Referer مجاز لازم است.
+- از ثبت token، محتوای پاسخ، متن سؤال و بدنه درخواست در لاگ خودداری کنید.
+- برای تغییرات مدل روی دیتابیس موجود، Migration صریح اضافه کنید؛ `create_all` جایگزین migration نیست.
 
-Never trust a browser countdown for authorization to submit. The backend must compare current server time with `deadline_at` before accepting an answer or finalizing an attempt.
+## وضعیت فعلی
 
-## Current implementation status
+قابلیت‌های اصلی MVP در `main` شامل مدیریت آزمون و سؤال، تصویر، داوطلب و لینک، جریان آزمون، ثبت پاسخ، نمره‌دهی، ضبط چندبخشی، Pause/Resume، کنترل نشست، رخدادها، بررسی HR، تصمیم، Excel و قابلیت‌های AI محدود است.
 
-Implemented in the starter package:
+## موارد نیازمند اعتبارسنجی استقرار
 
-- HR login/logout/me with signed HttpOnly cookie.
-- Exam CRUD, publish/cancel validation.
-- Question creation/deletion/update for the MVP editor flow.
-- Candidate creation and one-time candidate link generation with token hashing.
-- Candidate identity verification, consent, and candidate session cookie.
-- Attempt creation, randomized question order, server-side deadline, no-back-navigation answer flow.
-- Immediate server-side answer persistence and deterministic scoring.
-- Event logging with metadata filtering for forbidden sensitive fields.
-- Camera/screen recording metadata plus local demo upload/complete flow.
-- 120-second recording interruption rule at the event boundary.
-- HR attempt review, manual decision, Excel export, and recording file access.
-- Four restricted report-query intents.
-- Optional external AI provider for event summaries; product remains functional when provider is unavailable.
-
-Not yet fully validated in this environment:
-
-- real PostgreSQL integration
-- browser MediaRecorder/Screen Capture behavior
-- 20-user concurrent load test
-- production object storage and signed URLs
-- end-to-end frontend integration
+- اعمال Migrationهای لازم روی دیتابیس مقصد
+- تنظیم امن متغیرهای محیطی و Originها
+- پشتیبان‌گیری و نگهداری فایل‌های محلی ضبط/تصویر
+- تست مرورگر و مجوزهای واقعی MediaRecorder و Screen Capture
+- سنجش بار روی منابع محیط Production
+- استفاده از ذخیره‌ساز مشترک برای login throttling در استقرار چندپردازه‌ای

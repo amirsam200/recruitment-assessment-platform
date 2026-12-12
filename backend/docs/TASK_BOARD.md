@@ -1,3 +1,5 @@
+> **یادداشت تاریخی:** این فایل برنامه‌ریزی اولیه دو هفته‌ای و تقسیم کار تیم است. چک‌باکس‌ها و وضعیت‌های این سند الزاماً وضعیت فعلی مخزن را نشان نمی‌دهند. برای وضعیت پیاده‌سازی فعلی به [ARCHITECTURE.md](ARCHITECTURE.md)، [HR_GUIDE.md](HR_GUIDE.md) و [TEST_EVIDENCE.md](TEST_EVIDENCE.md) مراجعه کنید.
+
 # Two-week 3-person task split
 
 ## Track A - Core Backend / Data
