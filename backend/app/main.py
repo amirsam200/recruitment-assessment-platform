@@ -14,6 +14,7 @@ from .logging_setup import setup_logging
 from .models import HRUser
 from .security import hash_password
 from .security_controls import is_allowed_origin, origin_from_header
+from .request_limits import RequestBodyLimitMiddleware
 from .api.routes import auth, candidate, exams, hr_review, images
 
 # Configure logging after uvicorn's dictConfig, including in --reload child processes.
@@ -55,6 +56,19 @@ app.mount(
 )
 
 
+@app.exception_handler(HTTPException)
+async def http_exception_handler(request: Request, exc: HTTPException):
+    if isinstance(exc.detail, dict) and "code" in exc.detail and "message" in exc.detail:
+        return JSONResponse(status_code=exc.status_code, content={"error": exc.detail})
+    return JSONResponse(status_code=exc.status_code, content={"error": {"code": "HTTP_ERROR", "message": str(exc.detail)}})
+
+
+# Bound incoming request bodies before FastAPI/Starlette parses multipart uploads.
+app.add_middleware(RequestBodyLimitMiddleware)
+# Error handling is registered before CORS so CORS wraps generated 500 responses.
+app.add_middleware(UnhandledErrorMiddleware)
+
+
 @app.middleware("http")
 async def csrf_origin_guard(request: Request, call_next):
     if request.method.upper() in {"POST", "PUT", "PATCH", "DELETE"}:
@@ -69,16 +83,7 @@ async def csrf_origin_guard(request: Request, call_next):
     return await call_next(request)
 
 
-@app.exception_handler(HTTPException)
-async def http_exception_handler(request: Request, exc: HTTPException):
-    if isinstance(exc.detail, dict) and "code" in exc.detail and "message" in exc.detail:
-        return JSONResponse(status_code=exc.status_code, content={"error": exc.detail})
-    return JSONResponse(status_code=exc.status_code, content={"error": {"code": "HTTP_ERROR", "message": str(exc.detail)}})
-
-
-# Error handling is registered before CORS so CORS wraps generated 500 responses.
-# Add error handling before CORS so CORS wraps generated 500 responses.
-app.add_middleware(UnhandledErrorMiddleware)
+# CORS is outermost: it also decorates CSRF and request-size rejection responses.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.ALLOWED_ORIGINS,
