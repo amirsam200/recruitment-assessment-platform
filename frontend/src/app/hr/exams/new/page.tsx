@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { api, ApiError } from "@/lib/api-client";
 import type { ExamCreate } from "@/types/hr";
 import { BrandLogo } from "@/components/brand-logo";
+import { JalaliDatePicker } from "@/components/jalali-date-picker";
 
 export default function NewExamPage() {
   const router = useRouter();
@@ -132,7 +133,7 @@ export default function NewExamPage() {
               </div>
               <div className="field admin-form-field">
                 <label htmlFor="startDate">تاریخ شروع <b>*</b></label>
-                <input id="startDate" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required disabled={loading} />
+                <JalaliDatePicker id="startDate" value={startDate} onChange={setStartDate} disabled={loading} placeholder="انتخاب تاریخ شروع" />
               </div>
               <div className="field admin-form-field">
                 <label htmlFor="startTime">ساعت شروع <b>*</b></label>
@@ -146,7 +147,7 @@ export default function NewExamPage() {
               </div>
               <div className="field admin-form-field">
                 <label htmlFor="endDate">تاریخ پایان <b>*</b></label>
-                <input id="endDate" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} required disabled={loading} />
+                <JalaliDatePicker id="endDate" value={endDate} onChange={setEndDate} disabled={loading} placeholder="انتخاب تاریخ پایان" />
               </div>
               <div className="field admin-form-field">
                 <label htmlFor="endTime">ساعت پایان <b>*</b></label>
