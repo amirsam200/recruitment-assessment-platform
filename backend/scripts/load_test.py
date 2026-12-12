@@ -260,14 +260,18 @@ async def smoke_recovery(stats: Stats, token: str, email: str) -> list[Check]:
     return checks
 
 
-async def smoke_unrecovered(stats: Stats, token: str, email: str) -> list[Check]:
+async def smoke_unrecovered(stats: Stats, hr: httpx.AsyncClient, token: str, email: str) -> list[Check]:
     """Smoke 2: FR-23 no recovery; server marks Interrupted at paused_at + 120 s with no client requests."""
     async with httpx.AsyncClient(base_url=BASE, timeout=30, headers=CLIENT_HEADERS) as c:
         attempt = await enter(stats, c, token, email, "s2-")
         aid = attempt["id"]
         await recording_event(stats, c, aid, "SCREEN_INTERRUPTED")
         await asyncio.sleep(125)  # client completely silent
-        s = (await state(stats, c, aid)).json()["attempt"]
+        # Candidate state intentionally omits HR-only recording_status.
+        # Read the finalized attempt through the HR detail contract instead.
+        detail = await stats.call(hr, "GET", f"/hr/attempts/{aid}", "s2-hr-detail")
+        detail.raise_for_status()
+        s = detail.json()["attempt"]
     paused, finished = parse_time(s["paused_at"]), parse_time(s["finished_at"])
     diff = (finished - paused).total_seconds() if paused and finished else None
     return [
@@ -408,7 +412,7 @@ async def main(args: argparse.Namespace) -> int:
             extra = links[LOAD_CLIENTS:]
             jobs = [smoke_recovery(stats, *extra[0]), smoke_single_session(stats, hr, *extra[1])]
             if args.long:
-                jobs.append(smoke_unrecovered(stats, *extra[2]))
+                jobs.append(smoke_unrecovered(stats, hr, *extra[2]))
             for result in await asyncio.gather(*jobs):
                 checks += result
             total = len((await hr.get("/hr/attempts", params={"exam_id": exam_id})).json())
