@@ -16,6 +16,7 @@ export default function ExamDetailsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [publishing, setPublishing] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const [deletingQuestionId, setDeletingQuestionId] = useState<string | null>(null);
   const [attempts, setAttempts] = useState<AttemptListItemOut[]>([]);
   const [attemptsLoading, setAttemptsLoading] = useState(true);
@@ -94,6 +95,34 @@ export default function ExamDetailsPage() {
       );
     } finally {
       setPublishing(false);
+    }
+  }
+
+  async function handleCancelExam() {
+    if (!window.confirm("با لغو آزمون، لینک‌های داوطلبان غیرفعال می‌شوند. سوابق تلاش‌های قبلی حفظ می‌شوند. آیا مطمئن هستید؟")) {
+      return;
+    }
+
+    setCancelling(true);
+    setError("");
+
+    try {
+      await api.cancelExam(examId);
+      const updatedExam = await api.getExam(examId);
+      setExam(updatedExam);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        router.replace("/login");
+        return;
+      }
+
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : "لغو آزمون با مشکل مواجه شد."
+      );
+    } finally {
+      setCancelling(false);
     }
   }
 
@@ -197,6 +226,11 @@ export default function ExamDetailsPage() {
           <button className="btn secondary" onClick={handlePublish} disabled={publishing || exam.status !== "CREATED" || exam.questions.length === 0}>
             {publishing ? "در حال انتشار..." : "انتشار آزمون"}
           </button>
+          {exam.status === "PUBLISHED" && (
+            <button className="btn secondary exam-delete-button" onClick={() => void handleCancelExam()} disabled={cancelling}>
+              {cancelling ? "در حال لغو..." : "لغو آزمون"}
+            </button>
+          )}
           {exam.status === "CREATED" && exam.questions.length === 0 && <span className="muted exam-publish-hint">برای انتشار، ابتدا حداقل یک سؤال اضافه کنید.</span>}
         </div>
       </section>

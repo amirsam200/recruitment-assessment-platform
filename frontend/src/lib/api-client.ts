@@ -131,6 +131,11 @@ export const api = {
       method: "POST",
     }),
 
+  cancelExam: (examId: string) =>
+    request<Exam>(`/exams/${encodeURIComponent(examId)}/cancel`, {
+      method: "POST",
+    }),
+
     // HR Image Upload
     uploadImage: (file: File) => {
       const formData = new FormData();
