@@ -41,6 +41,7 @@ from ...services.core import close_open_recordings, expire_if_needed, finalize_a
 from ...services.events import is_recording_interruption, sanitize_event_metadata
 from ...services.candidate_session import session_decision
 from ...services.recording_pause import effective_deadline, ensure_not_paused, pause_attempt, resume_attempt
+from ...services.recording_chunks import RecordingChunkConflict, assemble_recording_chunks, cleanup_recording_chunks, recording_chunk_bytes, recording_chunk_matches, store_recording_chunk
 
 router = APIRouter(tags=["candidate"])
 
@@ -55,13 +56,18 @@ def recording_storage_bytes(directory: Path, recordings: list[Recording]) -> int
     root = directory.resolve()
     total = 0
     for item in recordings:
-        if not item.storage_key:
-            continue
-        target = (root / item.storage_key).resolve()
-        if target.parent != root:
-            raise api_error("INVALID_RECORDING_STORAGE_KEY", "Invalid recording storage reference.", status.HTTP_500_INTERNAL_SERVER_ERROR)
-        if target.is_file():
-            total += target.stat().st_size
+        stored_bytes = 0
+        if item.storage_key:
+            target = (root / item.storage_key).resolve()
+            if target.parent != root:
+                raise api_error("INVALID_RECORDING_STORAGE_KEY", "Invalid recording storage reference.", status.HTTP_500_INTERNAL_SERVER_ERROR)
+            if target.is_file():
+                stored_bytes = target.stat().st_size
+        recording_id = getattr(item, "id", None)
+        pending_bytes = recording_chunk_bytes(directory, recording_id) if recording_id is not None else 0
+        # After assembly but before the DB commit, both the final file and its
+        # source chunks exist. Count that recording once, not twice.
+        total += max(stored_bytes, pending_bytes)
     return total
 
 
@@ -515,7 +521,15 @@ async def start_recording(
 
 
 @router.post("/candidate/recordings/{recording_id}/upload", response_model=RecordingOut)
-async def upload_recording(recording_id: UUID, file: UploadFile, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
+async def upload_recording(
+    recording_id: UUID,
+    file: UploadFile,
+    request: Request,
+    response: Response,
+    sequence: int,
+    chunk_id: UUID,
+    db: AsyncSession = Depends(get_db),
+):
     recording = await db.get(Recording, recording_id)
     if not recording:
         raise api_error("RECORDING_NOT_FOUND", "Recording not found.", status.HTTP_404_NOT_FOUND)
@@ -530,6 +544,8 @@ async def upload_recording(recording_id: UUID, file: UploadFile, request: Reques
         raise api_error("ATTEMPT_NOT_ACTIVE", "Recording upload is closed.")
     if recording.status != RecordingStatus.RECORDING:
         raise api_error("RECORDING_CLOSED", "This recording segment is already closed.", status.HTTP_409_CONFLICT)
+    if sequence < 0:
+        raise api_error("INVALID_RECORDING_CHUNK", "Chunk sequence must be non-negative.")
 
     content = await file.read(MAX_RECORDING_CHUNK_BYTES + 1)
     await file.close()
@@ -543,18 +559,23 @@ async def upload_recording(recording_id: UUID, file: UploadFile, request: Reques
     safe_name = f"{recording.attempt_id}_{recording.type.value.lower()}_segment_{recording.segment_no}.webm"
     target = directory / safe_name
     current_size = target.stat().st_size if target.exists() else 0
-    if current_size + len(content) > MAX_RECORDING_TOTAL_BYTES:
+    pending_size = recording_chunk_bytes(directory, recording.id)
+    is_retry = recording_chunk_matches(directory, recording.id, sequence, chunk_id, content)
+    additional_bytes = 0 if is_retry else len(content)
+    if max(current_size, pending_size) + additional_bytes > MAX_RECORDING_TOTAL_BYTES:
         raise api_error("RECORDING_TOO_LARGE", "A recording segment must not exceed 500 MB.", status.HTTP_413_REQUEST_ENTITY_TOO_LARGE)
 
-    attempt_recordings = list(
-        (await db.scalars(select(Recording).where(Recording.attempt_id == candidate_attempt.id))).all()
-    )
+    attempt_recordings = list((await db.scalars(
+        select(Recording).where(Recording.attempt_id == candidate_attempt.id)
+    )).all())
     used_bytes = recording_storage_bytes(directory, attempt_recordings)
-    if used_bytes + len(content) > MAX_ATTEMPT_RECORDING_BYTES:
+    if not is_retry and used_bytes + len(content) > MAX_ATTEMPT_RECORDING_BYTES:
         raise api_error("ATTEMPT_RECORDING_QUOTA_EXCEEDED", "Total recordings for this attempt must not exceed 1 GB.", status.HTTP_413_REQUEST_ENTITY_TOO_LARGE)
 
-    with target.open("ab") as out:
-        out.write(content)
+    try:
+        store_recording_chunk(directory, recording.id, sequence, chunk_id, content)
+    except RecordingChunkConflict as exc:
+        raise api_error("RECORDING_CHUNK_CONFLICT", str(exc), status.HTTP_409_CONFLICT)
     recording.storage_key = safe_name
     await db.commit()
     await db.refresh(recording)
@@ -580,10 +601,20 @@ async def complete_recording(recording_id: UUID, payload: RecordingCompleteReque
     if recording.status != RecordingStatus.RECORDING:
         return RecordingOut.model_validate(recording)
     recording.ended_at = payload.ended_at or utcnow()
-    recording.status = RecordingStatus.COMPLETE if recording.storage_key else RecordingStatus.INCOMPLETE
+    directory = Path(get_settings().RECORDINGS_DIR)
+    safe_name = recording.storage_key or f"{recording.attempt_id}_{recording.type.value.lower()}_segment_{recording.segment_no}.webm"
+    try:
+        assembled = assemble_recording_chunks(directory, recording.id, directory / safe_name)
+    except RecordingChunkConflict as exc:
+        raise api_error("RECORDING_CHUNKS_INCOMPLETE", str(exc), status.HTTP_409_CONFLICT)
+    if assembled:
+        recording.storage_key = safe_name
+    recording.status = RecordingStatus.COMPLETE if recording.storage_key and assembled or (recording.storage_key and (directory / safe_name).is_file()) else RecordingStatus.INCOMPLETE
     recording.is_complete = recording.status == RecordingStatus.COMPLETE
     await db.commit()
     await db.refresh(recording)
+    if recording.status == RecordingStatus.COMPLETE:
+        cleanup_recording_chunks(directory, recording.id)
     return recording
 
 

@@ -17,7 +17,8 @@ type RecorderState = {
 type RecordingSession = {
   id: string;
   recorder: MediaRecorder;
-  queue: Blob[];
+  queue: Array<{ blob: Blob; sequence: number; chunkId: string }>;
+  nextSequence: number;
   stopped: Promise<void>;
   uploading: Promise<void> | null;
   finishing: Promise<void> | null;
@@ -42,8 +43,8 @@ export function useAttemptRecorder(attemptId: string, enabled: boolean, initialS
 
     const uploadTask = (async () => {
       while (session.queue.length > 0) {
-        const blob = session.queue[0];
-        await api.uploadRecordingChunk(session.id, blob);
+        const chunk = session.queue[0];
+        await api.uploadRecordingChunk(session.id, chunk.blob, chunk.sequence, chunk.chunkId);
         session.queue.shift();
       }
     })();
@@ -86,10 +87,21 @@ export function useAttemptRecorder(attemptId: string, enabled: boolean, initialS
     finishing.current[type].add(task);
     if (sessions.current[type] === session) sessions.current[type] = null;
 
-    void task.finally(() => {
+    // If the final upload or completion request fails, keep the stopped
+    // session reachable so a later submit/recovery action can retry its queue.
+    // The recorder is already inactive and its stop promise is resolved, so
+    // finishSession can safely drain the same pending blobs on the next call.
+    void task.then(
+      () => {
+        if (sessions.current[type] === session) sessions.current[type] = null;
+      },
+      () => {
+        session.finishing = null;
+        if (!sessions.current[type]) sessions.current[type] = session;
+        setError(`${type === "CAMERA" ? "دوربین" : "صفحه‌نمایش"}: آپلود یا تکمیل ضبط ناموفق بود؛ با برقراری اتصال می‌توانید دوباره ثبت نهایی را انجام دهید.`);
+      }
+    ).finally(() => {
       finishing.current[type].delete(task);
-    }).catch(() => {
-      setError(`${type === "CAMERA" ? "دوربین" : "صفحه‌نمایش"}: تکمیل این بخش از ضبط انجام نشد؛ وضعیت آن در پنل HR قابل بررسی است.`);
     });
 
     return task;
@@ -128,6 +140,7 @@ export function useAttemptRecorder(attemptId: string, enabled: boolean, initialS
       id: started.recording_id,
       recorder,
       queue: [],
+      nextSequence: 0,
       stopped,
       uploading: null,
       finishing: null,
@@ -136,7 +149,7 @@ export function useAttemptRecorder(attemptId: string, enabled: boolean, initialS
 
     recorder.addEventListener("dataavailable", (event) => {
       if (event.data.size > 0) {
-        session.queue.push(event.data);
+        session.queue.push({ blob: event.data, sequence: session.nextSequence++, chunkId: crypto.randomUUID() });
         void flushSession(type, session).catch(() => {
           // The queued chunk remains available for the next flush attempt.
         });
@@ -168,7 +181,7 @@ export function useAttemptRecorder(attemptId: string, enabled: boolean, initialS
       setState((old) => ({ ...old, [`${type === "SCREEN" ? "screen" : "camera"}Active`]: false }));
       // Every interruption closes its own segment. A later resume creates a
       // new session and cannot overwrite the previous segment's recording ID.
-      void finishSession(type, session);
+      void finishSession(type, session).catch(() => undefined);
     }, { once: true });
   }, [attemptId, finishSession, flushSession, logEvent]);
 
@@ -214,9 +227,16 @@ export function useAttemptRecorder(attemptId: string, enabled: boolean, initialS
         }
         pendingInterruptionEvents.current[type] = null;
       }
-      // Wait for the interrupted segment's final chunk and completion request
-      // before opening its replacement segment.
-      await Promise.all([...finishing.current[type]]);
+      // Wait for any in-flight finalization. A previous attempt may have
+      // failed after the track ended; in that case finishSession restores the
+      // stopped session so its queued chunks remain reachable. Retry that
+      // segment before assigning a new session to this recording type.
+      await Promise.all([...finishing.current[type]].map((task) => task.catch(() => undefined)));
+      const pendingSession = sessions.current[type];
+      if (pendingSession) {
+        await finishSession(type, pendingSession);
+      }
+      await Promise.all([...finishing.current[type]].map((task) => task.catch(() => undefined)));
       await startOne(type, newStream);
 
       // A single resumed stream must not clear a pause if the other stream is
@@ -233,7 +253,7 @@ export function useAttemptRecorder(attemptId: string, enabled: boolean, initialS
       streams.current = previousStreams;
       setError(`بازگشت ${type === "SCREEN" ? "صفحه‌نمایش" : "دوربین"} انجام نشد. ابتدا اتصال شبکه و مجوز ضبط را بررسی کنید.`);
     }
-  }, [logEvent, startOne]);
+  }, [finishSession, logEvent, startOne]);
 
   useEffect(() => {
     if (!enabled || !initialStreams || initialStreamsStarted.current) return;

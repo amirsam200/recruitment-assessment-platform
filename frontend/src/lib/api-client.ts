@@ -244,10 +244,11 @@ export const api = {
       body: JSON.stringify({ type }),
     }),
 
-  uploadRecordingChunk: async (recordingId: string, blob: Blob) => {
+  uploadRecordingChunk: async (recordingId: string, blob: Blob, sequence: number, chunkId: string) => {
     const form = new FormData();
-    form.append("file", blob, `chunk-${Date.now()}.webm`);
-    return request<RecordingOut>(`/candidate/recordings/${recordingId}/upload`, {
+    form.append("file", blob, `chunk-${sequence}.webm`);
+    const query = new URLSearchParams({ sequence: String(sequence), chunk_id: chunkId });
+    return request<RecordingOut>(`/candidate/recordings/${recordingId}/upload?${query.toString()}`, {
       method: "POST",
       body: form,
     });

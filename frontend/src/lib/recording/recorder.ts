@@ -11,8 +11,9 @@ export interface RecorderCallbacks {
 export class ChunkedRecorder {
   private recorder: MediaRecorder | null = null;
   private recordingId: string | null = null;
-  private queue: Blob[] = [];
-  private uploading = false;
+  private queue: Array<{ blob: Blob; sequence: number; chunkId: string }> = [];
+  private nextSequence = 0;
+  private uploadTask: Promise<void> | null = null;
   private stopped = false;
   private callbacks: RecorderCallbacks;
 
@@ -36,8 +37,8 @@ export class ChunkedRecorder {
 
     this.recorder.ondataavailable = (event) => {
       if (event.data.size > 0) {
-        this.queue.push(event.data);
-        void this.flushQueue();
+        this.queue.push({ blob: event.data, sequence: this.nextSequence++, chunkId: crypto.randomUUID() });
+        void this.flushQueue().catch(() => undefined);
       }
     };
     this.recorder.onerror = () => {
@@ -49,23 +50,29 @@ export class ChunkedRecorder {
     this.callbacks.onStatus?.(`${this.type === "CAMERA" ? "دوربین" : "صفحه‌نمایش"}: ضبط فعال شد.`);
   }
 
-  private async flushQueue() {
-    if (this.uploading || !this.recordingId || this.queue.length === 0) return;
-    this.uploading = true;
-    try {
+  private flushQueue(): Promise<void> {
+    if (this.uploadTask) return this.uploadTask;
+    if (!this.recordingId || this.queue.length === 0) return Promise.resolve();
+
+    const task = (async () => {
       while (this.queue.length && this.recordingId) {
-        const blob = this.queue[0];
-        await api.uploadRecordingChunk(this.recordingId, blob);
+        const chunk = this.queue[0];
+        await api.uploadRecordingChunk(this.recordingId, chunk.blob, chunk.sequence, chunk.chunkId);
         this.queue.shift();
       }
-    } catch (error) {
-      this.callbacks.onError?.(
-        `${this.type === "CAMERA" ? "دوربین" : "صفحه‌نمایش"}: آپلود موقتاً ناموفق بود؛ تلاش بعدی انجام می‌شود.`
-      );
-      setTimeout(() => void this.flushQueue(), 3000);
-    } finally {
-      this.uploading = false;
-    }
+    })();
+    this.uploadTask = task;
+    void task.then(
+      () => undefined,
+      () => {
+        this.callbacks.onError?.(
+          `${this.type === "CAMERA" ? "دوربین" : "صفحه‌نمایش"}: آپلود موقتاً ناموفق بود؛ ثبت نهایی را دوباره امتحان کنید.`
+        );
+      }
+    ).finally(() => {
+      if (this.uploadTask === task) this.uploadTask = null;
+    });
+    return task;
   }
 
   async stopAndComplete() {

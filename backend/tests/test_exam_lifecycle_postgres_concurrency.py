@@ -95,23 +95,31 @@ def _start_payload():
     )
 
 
-async def _wait_for_exam_lock_wait(db):
+async def _wait_for_exam_lock_wait(db, waiting_task):
     async def poll():
         while True:
-            waiting = await db.scalar(
+            if waiting_task.done():
+                # Surface the candidate/cancellation exception rather than
+                # reporting a misleading lock-observation timeout.
+                waiting_task.result()
+                raise AssertionError("Lifecycle request completed before blocking on the exam row lock.")
+
+            blocked = await db.scalar(
                 text(
                     "SELECT EXISTS ("
                     "SELECT 1 FROM pg_stat_activity "
-                    "WHERE wait_event_type = 'Lock' "
-                    "AND pid <> pg_backend_pid()"
+                    "WHERE pid <> pg_backend_pid() "
+                    "AND cardinality(pg_blocking_pids(pid)) > 0"
                     ")"
                 )
             )
-            if waiting:
+            if blocked:
                 return
             await asyncio.sleep(0.01)
 
-    await asyncio.wait_for(poll(), timeout=5)
+    # pg_blocking_pids() directly reports the blocking backend relationship.
+    # This is more reliable than inferring a row-lock wait from wait_event_type.
+    await asyncio.wait_for(poll(), timeout=10)
 
 
 def test_postgres_cancellation_wins_race_and_candidate_start_is_rejected(monkeypatch):
@@ -153,7 +161,7 @@ def test_postgres_cancellation_wins_race_and_candidate_start_is_rejected(monkeyp
             await asyncio.wait_for(locked.wait(), timeout=5)
             candidate_start = asyncio.create_task(start())
             async with session_factory() as observer:
-                await _wait_for_exam_lock_wait(observer)
+                await _wait_for_exam_lock_wait(observer, candidate_start)
             assert not candidate_start.done(), "candidate start should wait for the exam row lock"
             release.set()
             cancelled_exam = await cancellation
@@ -210,7 +218,7 @@ def test_postgres_candidate_start_wins_race_and_cancellation_is_rejected(monkeyp
             await asyncio.wait_for(locked.wait(), timeout=5)
             cancellation = asyncio.create_task(cancel())
             async with session_factory() as observer:
-                await _wait_for_exam_lock_wait(observer)
+                await _wait_for_exam_lock_wait(observer, cancellation)
             release.set()
             started_attempt = await candidate_start
             with pytest.raises(HTTPException) as error:
