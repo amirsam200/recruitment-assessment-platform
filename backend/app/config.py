@@ -76,7 +76,7 @@ def validate_security_settings(settings: Settings) -> None:
         problems.append("DATABASE_URL must not use the development database credentials")
     if not settings.ALLOWED_ORIGINS or any(not origin.startswith("https://") for origin in settings.ALLOWED_ORIGINS):
         problems.append("ALLOWED_ORIGINS must contain only HTTPS frontend origins in production")
-    if not Path(os.getenv("RECORDINGS_DIR", "")).expanduser().is_absolute():
+    if not Path(getattr(settings, "RECORDINGS_DIR", "")).expanduser().is_absolute():
         problems.append("RECORDINGS_DIR must be an explicitly configured absolute path in production")
 
     if problems:
