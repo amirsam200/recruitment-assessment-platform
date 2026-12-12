@@ -51,6 +51,8 @@ class Settings:
     RECORDING_UPLOAD_BASE_URL: str = os.getenv(
         "RECORDING_UPLOAD_BASE_URL", "http://localhost:8000/api/v1/candidate/recordings"
     )
+    # Track explicit configuration separately: the resolved default is absolute too.
+    RECORDINGS_DIR_CONFIGURED: bool = bool(os.getenv("RECORDINGS_DIR", "").strip())
     # Always expose an absolute path so every storage consumer uses one canonical root.
     RECORDINGS_DIR: str = str(resolve_storage_dir(os.getenv("RECORDINGS_DIR", "./recordings")))
     IMAGE_UPLOAD_DIR: str = os.getenv("IMAGE_UPLOAD_DIR", "./uploads")
@@ -76,7 +78,10 @@ def validate_security_settings(settings: Settings) -> None:
         problems.append("DATABASE_URL must not use the development database credentials")
     if not settings.ALLOWED_ORIGINS or any(not origin.startswith("https://") for origin in settings.ALLOWED_ORIGINS):
         problems.append("ALLOWED_ORIGINS must contain only HTTPS frontend origins in production")
-    if not Path(getattr(settings, "RECORDINGS_DIR", "")).expanduser().is_absolute():
+    if (
+        not getattr(settings, "RECORDINGS_DIR_CONFIGURED", False)
+        or not Path(getattr(settings, "RECORDINGS_DIR", "")).expanduser().is_absolute()
+    ):
         problems.append("RECORDINGS_DIR must be an explicitly configured absolute path in production")
 
     if problems:
