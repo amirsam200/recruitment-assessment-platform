@@ -13,7 +13,7 @@ from ...db import get_db
 from ...dependencies import get_candidate_attempt
 from ...enums import AttemptStatus, EventType, ExamStatus, RecordingStatus, RecordingType
 from ...errors import api_error
-from ...models import Answer, Attempt, AttemptQuestion, CandidateLink, Event, Exam, Option, Question, Recording
+from ...models import Answer, Attempt, AttemptQuestion, Candidate, CandidateLink, Event, Exam, Option, Question, Recording
 from ...schemas import (
     AnswerOut,
     AnswerUpsert,
@@ -75,6 +75,19 @@ def normalize_phone(value: str | None) -> str | None:
     if not value:
         return None
     return "".join(ch for ch in value if ch.isdigit() or ch == "+")
+
+
+def identity_matches_registered_contacts(candidate: Candidate, payload: IdentityVerifyRequest) -> bool:
+    """Require every contact method registered by HR to match."""
+    if not candidate.email and not candidate.phone:
+        return False
+    email_matches = not candidate.email or bool(
+        payload.email and payload.email.lower() == candidate.email.lower()
+    )
+    phone_matches = not candidate.phone or bool(
+        payload.phone and normalize_phone(payload.phone) == normalize_phone(candidate.phone)
+    )
+    return email_matches and phone_matches
 
 
 async def get_link(db: AsyncSession, token: str, *, for_update: bool = False) -> CandidateLink:
@@ -174,7 +187,7 @@ async def verify_identity(
 
     email_match = bool(payload.email and link.candidate.email and payload.email.lower() == link.candidate.email.lower())
     phone_match = bool(payload.phone and link.candidate.phone and normalize_phone(payload.phone) == normalize_phone(link.candidate.phone))
-    if not (email_match or phone_match):
+    if not identity_matches_registered_contacts(link.candidate, payload):
         link.failed_attempts += 1
         if link.failed_attempts >= 5:
             link.locked_until = utcnow() + timedelta(minutes=15)
@@ -320,6 +333,7 @@ async def build_attempt_state(db: AsyncSession, attempt: Attempt) -> AttemptStat
         attempt=CandidateAttemptOut.model_validate(loaded),
         current_question=current,
         answers=answers,
+        total_questions=len(loaded.attempt_questions),
     )
 
 
@@ -369,6 +383,48 @@ async def save_answer(
     await db.commit()
     await db.refresh(answer)
     return answer
+
+
+@router.post("/candidate/attempts/{attempt_id}/skip-current", response_model=AttemptStateOut)
+async def skip_current_question(
+    attempt: Attempt = Depends(get_candidate_attempt),
+    db: AsyncSession = Depends(get_db),
+):
+    locked = await db.scalar(
+        select(Attempt)
+        .where(Attempt.id == attempt.id)
+        .options(selectinload(Attempt.attempt_questions))
+        .execution_options(populate_existing=True)
+        .with_for_update()
+    )
+    attempt = locked or attempt
+    await expire_if_needed(db, attempt)
+    if attempt.status != AttemptStatus.IN_PROGRESS:
+        raise api_error("ATTEMPT_NOT_ACTIVE", "The attempt is not in progress.")
+    deadline = effective_deadline(attempt, utcnow())
+    if deadline and utcnow() >= deadline:
+        await finalize_attempt(db, attempt, AttemptStatus.TIMED_OUT)
+        await db.commit()
+        raise api_error("ATTEMPT_TIMED_OUT", "The attempt deadline has passed.", status.HTTP_409_CONFLICT)
+    ensure_not_paused(attempt)
+
+    current = next(
+        (item for item in attempt.attempt_questions if item.position == attempt.current_question_index),
+        None,
+    )
+    if current is None:
+        raise api_error("NO_CURRENT_QUESTION", "There is no unanswered question to skip.", status.HTTP_409_CONFLICT)
+    existing = await db.scalar(
+        select(Answer).where(
+            Answer.attempt_id == attempt.id,
+            Answer.question_id == current.question_id,
+        )
+    )
+    if existing:
+        raise api_error("QUESTION_ALREADY_ANSWERED", "The current question has already been answered.")
+    attempt.current_question_index += 1
+    await db.commit()
+    return await build_attempt_state(db, attempt)
 
 
 @router.post("/candidate/attempts/{attempt_id}/submit", response_model=SubmitAttemptResponse)

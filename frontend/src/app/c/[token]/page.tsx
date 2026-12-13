@@ -5,6 +5,7 @@ import { api, ApiError } from "@/lib/api-client";
 import { PermissionGate } from "@/components/candidate/PermissionGate";
 import { CandidateExam } from "@/components/candidate/CandidateExam";
 import { BrandLogo } from "@/components/brand-logo";
+import { checkSupportedBrowser } from "@/lib/browser";
 import type { CandidateLinkPublicOut } from "@/types/api";
 
 const CONSENT_VERSION = process.env.NEXT_PUBLIC_CONSENT_VERSION ?? "v1";
@@ -21,12 +22,22 @@ export default function CandidateLinkPage({ params }: { params: Promise<{ token:
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
+  const [browserUnsupported, setBrowserUnsupported] = useState(false);
   const [startedAttemptId, setStartedAttemptId] = useState<string | null>(null);
   const [streams, setStreams] = useState<{ camera: MediaStream; screen: MediaStream } | null>(null);
 
   useEffect(() => {
     params.then(({ token: routeToken }) => {
       setToken(routeToken);
+      // FR-14: reject unsupported browsers before asking for identity or
+      // retrieving candidate/exam details from the invitation link.
+      const browserCheck = checkSupportedBrowser();
+      if (!browserCheck.supported) {
+        setBrowserUnsupported(true);
+        setError(browserCheck.reason ?? "مرورگر شما پشتیبانی نمی‌شود.");
+        setLoading(false);
+        return;
+      }
       api.inspectLink(routeToken)
         .then(async (result) => {
           setInfo(result);
@@ -131,10 +142,17 @@ export default function CandidateLinkPage({ params }: { params: Promise<{ token:
 
         {error && <div className="error">{error}</div>}
 
-        {info?.valid && step === "identity" && (
+        {browserUnsupported && (
+          <div className="stack">
+            <h2>مرورگر پشتیبانی نمی‌شود</h2>
+            <p className="subtitle">برای ادامه، از نسخه پایدار Google Chrome یا Microsoft Edge روی Windows دسکتاپ استفاده کنید. در این مرحله هیچ اطلاعات هویتی درخواست نمی‌شود.</p>
+          </div>
+        )}
+
+        {!browserUnsupported && info?.valid && step === "identity" && (
           <div className="stack">
             <h2>۱. احراز هویت</h2>
-            <p className="subtitle">یکی از اطلاعاتی را وارد کنید که در دعوت‌نامه ثبت شده است.</p>
+            <p className="subtitle">اطلاعات تماس ثبت‌شده در دعوت‌نامه را وارد کنید. اگر ایمیل و شماره تلفن هر دو ثبت شده‌اند، هر دو باید دقیقاً مطابق باشند.</p>
             <div className="candidate-entry-field">
               <label htmlFor="email">ایمیل</label>
               <input id="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" />
@@ -149,13 +167,14 @@ export default function CandidateLinkPage({ params }: { params: Promise<{ token:
           </div>
         )}
 
-        {info?.valid && step === "consent" && (
+        {!browserUnsupported && info?.valid && step === "consent" && (
           <div className="stack">
             <h2>۲. رضایت و اطلاع‌رسانی</h2>
             <div className="candidate-exam-summary">
               <strong>قبل از شروع آزمون:</strong>
               <ul>
                 <li>دوربین و صفحه‌نمایش شما برای مدت آزمون ضبط می‌شود.</li>
+                <li>میکروفون شما درخواست نمی‌شود و صدای محیط ضبط نمی‌شود.</li>
                 <li>رویدادهای قابل تشخیص توسط مرورگر، مانند خروج از تب، ثبت می‌شوند.</li>
                 <li>رویدادها صرفاً سیگنال بررسی هستند و به‌تنهایی اثبات تقلب محسوب نمی‌شوند.</li>
                 <li>در صورت قطع ضبط، سیستم تا ۱۲۰ ثانیه فرصت بازگشت در نظر می‌گیرد.</li>
@@ -171,7 +190,7 @@ export default function CandidateLinkPage({ params }: { params: Promise<{ token:
           </div>
         )}
 
-        {info?.valid && step === "preflight" && (
+        {!browserUnsupported && info?.valid && step === "preflight" && (
           <div className="stack">
             <h2>۳. بررسی نهایی و شروع</h2>
             <p className="subtitle">با کلیک روی دکمه، مرورگر درخواست دسترسی دوربین و اشتراک‌گذاری صفحه را نمایش می‌دهد.</p>

@@ -263,6 +263,7 @@ class AttemptStateOut(BaseModel):
     attempt: CandidateAttemptOut
     current_question: AttemptQuestionOut | None
     answers: list[AnswerOut]
+    total_questions: int = Field(ge=0)
 
 
 class SubmitAttemptResponse(BaseModel):

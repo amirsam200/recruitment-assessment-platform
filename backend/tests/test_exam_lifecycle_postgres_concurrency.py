@@ -13,11 +13,13 @@ from starlette.requests import Request
 from app import models
 from app.api.routes import candidate as candidate_routes
 from app.api.routes import exams as exam_routes
+from app.api.routes import hr_review as hr_review_routes
 from app.db import Base
-from app.enums import AttemptStatus, ExamStatus
-from app.models import Attempt, Candidate, CandidateLink, Exam, HRUser, Option, Question
+from app.enums import AttemptStatus, EventType, ExamStatus, HRDecisionValue, RecordingStatus, RecordingType
+from app.models import Answer, Attempt, AttemptQuestion, Candidate, CandidateLink, Event, Exam, HRDecision, HRUser, Option, Question, Recording
 from app.schemas import PreflightRequest, StartAttemptRequest
 from app.security import hash_token
+from app.services import retention
 
 
 DATABASE_URL = os.getenv("TEST_POSTGRES_URL")
@@ -58,7 +60,7 @@ async def _seed(session_factory):
             exam_id=exam.id,
             first_name="Race",
             last_name="Candidate",
-            email="race@example.test",
+            email="race@example.com",
         )
         db.add(person)
         await db.flush()
@@ -173,14 +175,14 @@ def test_postgres_cancellation_wins_race_and_candidate_start_is_rejected(monkeyp
                 persisted_attempt = await db.get(Attempt, attempt_id)
                 assert cancelled_exam.status == ExamStatus.CANCELLED
                 assert persisted_exam.status == ExamStatus.CANCELLED
-                assert persisted_attempt.status == AttemptStatus.NOT_STARTED
+                assert persisted_attempt.status == AttemptStatus.CANCELLED
         finally:
             await engine.dispose()
 
     asyncio.run(scenario())
 
 
-def test_postgres_candidate_start_wins_race_and_cancellation_is_rejected(monkeypatch):
+def test_postgres_candidate_start_wins_race_then_cancellation_cancels_attempt(monkeypatch):
     async def scenario():
         engine = create_async_engine(DATABASE_URL, pool_size=5, max_overflow=0)
         session_factory = async_sessionmaker(engine, expire_on_commit=False)
@@ -221,15 +223,403 @@ def test_postgres_candidate_start_wins_race_and_cancellation_is_rejected(monkeyp
                 await _wait_for_exam_lock_wait(observer, cancellation)
             release.set()
             started_attempt = await candidate_start
-            with pytest.raises(HTTPException) as error:
-                await cancellation
-            assert error.value.detail["code"] == "ACTIVE_ATTEMPT_EXISTS"
+            cancelled_exam = await cancellation
             async with session_factory() as db:
                 persisted_exam = await db.get(Exam, exam_id)
                 persisted_attempt = await db.get(Attempt, attempt_id)
-                assert started_attempt.status == AttemptStatus.IN_PROGRESS
-                assert persisted_attempt.status == AttemptStatus.IN_PROGRESS
-                assert persisted_exam.status == ExamStatus.PUBLISHED
+                # The start transaction commits before cancellation acquires the exam lock.
+                # A concurrent cancellation may commit before start_attempt's final
+                # refresh, so the response can already reflect CANCELLED. The
+                # durable invariant is that the start was created, then cancellation
+                # terminalized the persisted attempt.
+                assert started_attempt.id == attempt_id
+                assert started_attempt.started_at is not None
+                assert cancelled_exam.status == ExamStatus.CANCELLED
+                assert persisted_exam.status == ExamStatus.CANCELLED
+                assert persisted_attempt.status == AttemptStatus.CANCELLED
+        finally:
+            await engine.dispose()
+
+    asyncio.run(scenario())
+
+
+
+def test_postgres_cancellation_cancels_both_open_attempt_states_and_preserves_terminal_history():
+    async def scenario():
+        engine = create_async_engine(DATABASE_URL, pool_size=5, max_overflow=0)
+        session_factory = async_sessionmaker(engine, expire_on_commit=False)
+        try:
+            async with engine.begin() as conn:
+                await conn.run_sync(Base.metadata.drop_all)
+                await conn.run_sync(Base.metadata.create_all)
+
+            exam_id, user_id, _, not_started_id = await _seed(session_factory)
+            async with session_factory() as db:
+                user = await db.get(HRUser, user_id)
+                exam = await db.get(Exam, exam_id)
+                now = datetime.now(timezone.utc)
+
+                active_candidate = Candidate(
+                    exam_id=exam_id, first_name="Active", last_name="Candidate",
+                    email="active@example.test",
+                )
+                terminal_candidate = Candidate(
+                    exam_id=exam_id, first_name="Finished", last_name="Candidate",
+                    email="finished@example.test",
+                )
+                db.add_all([active_candidate, terminal_candidate])
+                await db.flush()
+                active_link = CandidateLink(
+                    exam_id=exam_id, candidate_id=active_candidate.id,
+                    token_hash=hash_token(f"active-{uuid4()}"),
+                )
+                terminal_link = CandidateLink(
+                    exam_id=exam_id, candidate_id=terminal_candidate.id,
+                    token_hash=hash_token(f"terminal-{uuid4()}"),
+                )
+                db.add_all([active_link, terminal_link])
+                await db.flush()
+                active_attempt = Attempt(
+                    exam_id=exam_id, candidate_id=active_candidate.id, link_id=active_link.id,
+                    status=AttemptStatus.IN_PROGRESS, started_at=now,
+                    deadline_at=now + timedelta(minutes=25), active_session_id="active-session",
+                )
+                terminal_attempt = Attempt(
+                    exam_id=exam_id, candidate_id=terminal_candidate.id, link_id=terminal_link.id,
+                    status=AttemptStatus.SUBMITTED, started_at=now - timedelta(minutes=5),
+                    finished_at=now, score=Decimal("1"), max_score=Decimal("1"),
+                )
+                db.add_all([active_attempt, terminal_attempt])
+                await db.flush()
+                decision = HRDecision(
+                    attempt_id=terminal_attempt.id,
+                    decision=HRDecisionValue.ACCEPT,
+                    decided_by=user.id,
+                )
+                db.add(decision)
+                await db.commit()
+                active_attempt_id = active_attempt.id
+                terminal_attempt_id = terminal_attempt.id
+
+            async with session_factory() as db:
+                user = await db.get(HRUser, user_id)
+                await exam_routes.cancel_exam(exam_id, user, db)
+
+            async with session_factory() as db:
+                assert (await db.get(Attempt, not_started_id)).status == AttemptStatus.CANCELLED
+                assert (await db.get(Attempt, active_attempt_id)).status == AttemptStatus.CANCELLED
+                terminal = await db.get(Attempt, terminal_attempt_id)
+                assert terminal.status == AttemptStatus.SUBMITTED
+                assert terminal.score == Decimal("1")
+                persisted_decision = await db.scalar(
+                    select(HRDecision).where(HRDecision.attempt_id == terminal_attempt_id)
+                )
+                assert persisted_decision.decision == HRDecisionValue.ACCEPT
+        finally:
+            await engine.dispose()
+
+    asyncio.run(scenario())
+
+
+def test_postgres_unpublish_keeps_not_started_attempt_but_rejects_started_attempt():
+    async def scenario():
+        engine = create_async_engine(DATABASE_URL, pool_size=5, max_overflow=0)
+        session_factory = async_sessionmaker(engine, expire_on_commit=False)
+        try:
+            async with engine.begin() as conn:
+                await conn.run_sync(Base.metadata.drop_all)
+                await conn.run_sync(Base.metadata.create_all)
+
+            exam_id, user_id, _, attempt_id = await _seed(session_factory)
+            async with session_factory() as db:
+                user = await db.get(HRUser, user_id)
+                reverted = await exam_routes.unpublish_exam(exam_id, user, db)
+                assert reverted.status == ExamStatus.CREATED
+
+            async with session_factory() as db:
+                persisted = await db.get(Attempt, attempt_id)
+                assert persisted.status == AttemptStatus.NOT_STARTED
+
+            async with session_factory() as db:
+                exam = await db.get(Exam, exam_id)
+                exam.status = ExamStatus.PUBLISHED
+                attempt = await db.get(Attempt, attempt_id)
+                attempt.status = AttemptStatus.IN_PROGRESS
+                attempt.started_at = datetime.now(timezone.utc)
+                await db.commit()
+
+            async with session_factory() as db:
+                user = await db.get(HRUser, user_id)
+                with pytest.raises(HTTPException) as error:
+                    await exam_routes.unpublish_exam(exam_id, user, db)
+                assert error.value.detail["code"] == "EXAM_ALREADY_STARTED"
+        finally:
+            await engine.dispose()
+
+    asyncio.run(scenario())
+
+
+
+def test_postgres_dd14_retention_dry_run_and_apply_preserve_score_and_hr_decision(monkeypatch, tmp_path):
+    async def scenario():
+        engine = create_async_engine(DATABASE_URL, pool_size=5, max_overflow=0)
+        session_factory = async_sessionmaker(engine, expire_on_commit=False)
+        try:
+            async with engine.begin() as conn:
+                await conn.run_sync(Base.metadata.drop_all)
+                await conn.run_sync(Base.metadata.create_all)
+
+            exam_id, user_id, _, attempt_id = await _seed(session_factory)
+            now = datetime.now(timezone.utc)
+            async with session_factory() as db:
+                exam = await db.get(Exam, exam_id)
+                exam.link_start_at = now - timedelta(days=92)
+                exam.link_end_at = now - timedelta(days=91)
+                attempt = await db.get(Attempt, attempt_id)
+                attempt.status = AttemptStatus.SUBMITTED
+                attempt.started_at = now - timedelta(days=92)
+                attempt.finished_at = now - timedelta(days=92)
+                attempt.score = Decimal("1")
+                attempt.max_score = Decimal("1")
+                candidate = await db.get(Candidate, attempt.candidate_id)
+                link = await db.get(CandidateLink, attempt.link_id)
+                link.token_encrypted = "recoverable-encrypted-token"
+                question = await db.scalar(select(Question).where(Question.exam_id == exam_id))
+                option = await db.scalar(select(Option).where(Option.question_id == question.id))
+                db.add(Answer(attempt_id=attempt_id, question_id=question.id, option_id=option.id))
+                db.add(Event(attempt_id=attempt_id, type=EventType.TAB_HIDDEN))
+                db.add(Recording(
+                    attempt_id=attempt_id, type=RecordingType.CAMERA, segment_no=1,
+                    storage_key="camera.webm", status=RecordingStatus.COMPLETE, is_complete=True,
+                ))
+                db.add(HRDecision(
+                    attempt_id=attempt_id, decision=HRDecisionValue.ACCEPT, decided_by=user_id,
+                ))
+                await db.commit()
+                candidate_id = candidate.id
+                old_token_hash = link.token_hash
+
+            storage_root = tmp_path / "recordings"
+            storage_root.mkdir()
+            (storage_root / "camera.webm").write_bytes(b"recording")
+            recording_id = None
+            async with session_factory() as db:
+                recording_id = await db.scalar(select(Recording.id).where(Recording.attempt_id == attempt_id))
+            chunk_dir = storage_root / ".recording-chunks" / str(recording_id)
+            chunk_dir.mkdir(parents=True)
+            (chunk_dir / "0000000000-chunk.part").write_bytes(b"chunk")
+            monkeypatch.setattr(
+                retention, "get_settings",
+                lambda: type("Settings", (), {"RECORDINGS_DIR": str(storage_root)})(),
+            )
+
+            async with session_factory() as db:
+                preview = await retention.cleanup_expired_data(db, now=now, apply=False)
+                assert preview["eligible_exams"] == 1
+                assert preview["answers"] == 1
+                assert preview["events"] == 1
+                assert preview["recordings"] == 1
+                assert (storage_root / "camera.webm").exists()
+
+            async with session_factory() as db:
+                applied = await retention.cleanup_expired_data(db, now=now, apply=True)
+                assert applied["dry_run"] is False
+                assert applied["eligible_exams"] == 1
+
+            async with session_factory() as db:
+                candidate = await db.get(Candidate, candidate_id)
+                attempt = await db.get(Attempt, attempt_id)
+                link = await db.get(CandidateLink, attempt.link_id)
+                assert candidate.first_name == retention.ANONYMIZED_FIRST_NAME
+                assert candidate.last_name == retention.ANONYMIZED_LAST_NAME
+                assert candidate.email is None
+                assert candidate.phone is None
+                assert applied["anonymized_candidates"] == 1
+                assert attempt.score == Decimal("1")
+                assert attempt.max_score == Decimal("1")
+                assert await db.scalar(select(Answer.id).where(Answer.attempt_id == attempt_id)) is None
+                assert await db.scalar(select(Event.id).where(Event.attempt_id == attempt_id)) is None
+                assert await db.scalar(select(Recording.id).where(Recording.attempt_id == attempt_id)) is None
+                assert link.token_encrypted is None
+                assert link.token_hash != old_token_hash
+                decision = await db.scalar(select(HRDecision).where(HRDecision.attempt_id == attempt_id))
+                assert decision.decision == HRDecisionValue.ACCEPT
+                assert not (storage_root / "camera.webm").exists()
+                assert not chunk_dir.exists()
+        finally:
+            await engine.dispose()
+
+    asyncio.run(scenario())
+
+
+
+def test_postgres_hr_attempt_filters_cover_status_recording_and_decision():
+    async def scenario():
+        engine = create_async_engine(DATABASE_URL, pool_size=5, max_overflow=0)
+        session_factory = async_sessionmaker(engine, expire_on_commit=False)
+        try:
+            async with engine.begin() as conn:
+                await conn.run_sync(Base.metadata.drop_all)
+                await conn.run_sync(Base.metadata.create_all)
+
+            exam_id, user_id, _, not_started_id = await _seed(session_factory)
+            async with session_factory() as db:
+                user = await db.get(HRUser, user_id)
+                candidates = [
+                    Candidate(exam_id=exam_id, first_name="Complete", last_name="Candidate", email="complete@example.com"),
+                    Candidate(exam_id=exam_id, first_name="Incomplete", last_name="Candidate", email="incomplete@example.com"),
+                ]
+                db.add_all(candidates)
+                await db.flush()
+                links = [
+                    CandidateLink(exam_id=exam_id, candidate_id=candidates[0].id, token_hash=hash_token(f"complete-{uuid4()}")),
+                    CandidateLink(exam_id=exam_id, candidate_id=candidates[1].id, token_hash=hash_token(f"incomplete-{uuid4()}")),
+                ]
+                db.add_all(links)
+                await db.flush()
+                complete_attempt = Attempt(
+                    exam_id=exam_id, candidate_id=candidates[0].id, link_id=links[0].id,
+                    status=AttemptStatus.SUBMITTED, recording_status=RecordingStatus.COMPLETE,
+                    score=Decimal("1"), max_score=Decimal("1"),
+                )
+                incomplete_attempt = Attempt(
+                    exam_id=exam_id, candidate_id=candidates[1].id, link_id=links[1].id,
+                    status=AttemptStatus.INTERRUPTED, recording_status=RecordingStatus.INCOMPLETE,
+                )
+                db.add_all([complete_attempt, incomplete_attempt])
+                await db.flush()
+                db.add_all([
+                    Recording(
+                        attempt_id=complete_attempt.id, type=RecordingType.CAMERA, segment_no=1,
+                        status=RecordingStatus.COMPLETE, is_complete=True,
+                    ),
+                    Recording(
+                        attempt_id=incomplete_attempt.id, type=RecordingType.CAMERA, segment_no=1,
+                        status=RecordingStatus.INCOMPLETE, is_complete=False,
+                    ),
+                    HRDecision(
+                        attempt_id=complete_attempt.id, decision=HRDecisionValue.ACCEPT, decided_by=user.id,
+                    ),
+                    HRDecision(
+                        attempt_id=incomplete_attempt.id, decision=HRDecisionValue.NEEDS_REVIEW, decided_by=user.id,
+                    ),
+                ])
+                await db.commit()
+                complete_id = complete_attempt.id
+                incomplete_id = incomplete_attempt.id
+
+            async with session_factory() as db:
+                user = await db.get(HRUser, user_id)
+                by_status = await hr_review_routes.list_attempts(
+                    exam_id=exam_id, attempt_status=AttemptStatus.SUBMITTED, user=user, db=db
+                )
+                by_complete = await hr_review_routes.list_attempts(
+                    exam_id=exam_id, recording_complete=True, user=user, db=db
+                )
+                by_incomplete = await hr_review_routes.list_attempts(
+                    exam_id=exam_id, recording_complete=False, user=user, db=db
+                )
+                by_unset = await hr_review_routes.list_attempts(
+                    exam_id=exam_id, decision="UNSET", user=user, db=db
+                )
+                by_accept = await hr_review_routes.list_attempts(
+                    exam_id=exam_id, decision="ACCEPT", user=user, db=db
+                )
+                by_review = await hr_review_routes.list_attempts(
+                    exam_id=exam_id, decision="NEEDS_REVIEW", user=user, db=db
+                )
+                assert [item.attempt.id for item in by_status] == [complete_id]
+                assert [item.attempt.id for item in by_complete] == [complete_id]
+                assert {item.attempt.id for item in by_incomplete} == {not_started_id, incomplete_id}
+                assert [item.attempt.id for item in by_unset] == [not_started_id]
+                assert [item.attempt.id for item in by_accept] == [complete_id]
+                assert [item.attempt.id for item in by_review] == [incomplete_id]
+        finally:
+            await engine.dispose()
+
+    asyncio.run(scenario())
+
+
+
+def test_postgres_candidate_skip_advances_without_answer_and_rejects_invalid_states():
+    async def scenario():
+        engine = create_async_engine(DATABASE_URL, pool_size=5, max_overflow=0)
+        session_factory = async_sessionmaker(engine, expire_on_commit=False)
+        try:
+            async with engine.begin() as conn:
+                await conn.run_sync(Base.metadata.drop_all)
+                await conn.run_sync(Base.metadata.create_all)
+
+            exam_id, _, _, attempt_id = await _seed(session_factory)
+            now = datetime.now(timezone.utc)
+            async with session_factory() as db:
+                attempt = await db.get(Attempt, attempt_id)
+                attempt.status = AttemptStatus.IN_PROGRESS
+                attempt.started_at = now
+                attempt.deadline_at = now + timedelta(minutes=20)
+                first_question = await db.scalar(select(Question).where(Question.exam_id == exam_id))
+                second_question = Question(exam_id=exam_id, text="Second question", score=Decimal("1"))
+                db.add(second_question)
+                await db.flush()
+                second_option = Option(question_id=second_question.id, text="Second option", display_order=1)
+                db.add(second_option)
+                await db.flush()
+                second_question.correct_option_id = second_option.id
+                db.add_all([
+                    AttemptQuestion(attempt_id=attempt_id, question_id=first_question.id, position=0),
+                    AttemptQuestion(attempt_id=attempt_id, question_id=second_question.id, position=1),
+                ])
+                await db.commit()
+                first_question_id = first_question.id
+                second_question_id = second_question.id
+
+            async with session_factory() as db:
+                attempt = await db.get(Attempt, attempt_id)
+                state = await candidate_routes.skip_current_question(attempt, db)
+                assert state.total_questions == 2
+                assert state.current_question is not None
+                assert state.current_question.position == 1
+                assert state.current_question.question.id == second_question_id
+                assert state.answers == []
+                persisted = await db.get(Attempt, attempt_id)
+                assert persisted.current_question_index == 1
+                assert await db.scalar(
+                    select(Answer.id).where(
+                        Answer.attempt_id == attempt_id,
+                        Answer.question_id == first_question_id,
+                    )
+                ) is None
+
+            async with session_factory() as db:
+                attempt = await db.get(Attempt, attempt_id)
+                state = await candidate_routes.skip_current_question(attempt, db)
+                assert state.current_question is None
+                assert state.total_questions == 2
+                persisted = await db.get(Attempt, attempt_id)
+                assert persisted.current_question_index == 2
+
+            async with session_factory() as db:
+                attempt = await db.get(Attempt, attempt_id)
+                attempt.current_question_index = 0
+                db.add(Answer(
+                    attempt_id=attempt_id,
+                    question_id=first_question_id,
+                    option_id=(await db.scalar(select(Option.id).where(Option.question_id == first_question_id))),
+                ))
+                await db.commit()
+                with pytest.raises(HTTPException) as error:
+                    await candidate_routes.skip_current_question(attempt, db)
+                assert error.value.detail["code"] == "QUESTION_ALREADY_ANSWERED"
+                await db.rollback()
+
+            async with session_factory() as db:
+                attempt = await db.get(Attempt, attempt_id)
+                attempt.current_question_index = 1
+                attempt.paused_at = datetime.now(timezone.utc)
+                await db.commit()
+                with pytest.raises(HTTPException) as error:
+                    await candidate_routes.skip_current_question(attempt, db)
+                assert error.value.detail["code"] == "RECORDING_PAUSED"
         finally:
             await engine.dispose()
 

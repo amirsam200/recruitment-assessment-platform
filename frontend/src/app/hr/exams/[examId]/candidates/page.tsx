@@ -233,12 +233,12 @@ export default function ExamCandidatesPage() {
           </div>
         ) : (
           <div className="candidate-list">
-            {filteredCandidates.map((candidate) => {
+            {filteredCandidates.map((candidate, index) => {
               const name = `${candidate.first_name} ${candidate.last_name}`.trim();
               const isGenerating = linkCandidateId === candidate.id;
               return (
                 <article key={candidate.id} className="candidate-row">
-                  <div className="candidate-avatar" aria-hidden="true">{candidate.first_name.slice(0, 1) || "؟"}</div>
+                  <div className="candidate-avatar" aria-label={`شماره ردیف ${index + 1}`}>{(index + 1).toLocaleString("fa-IR")}</div>
                   <div className="candidate-identity">
                     <strong>{name}</strong>
                     <div className="candidate-contact">

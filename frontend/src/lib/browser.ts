@@ -14,9 +14,22 @@ export function checkSupportedBrowser(): BrowserCheck {
   const isChrome = /Chrome\//i.test(ua) && !isEdge;
   const hasMedia = !!navigator.mediaDevices?.getUserMedia && !!navigator.mediaDevices?.getDisplayMedia;
   const hasRecorder = typeof MediaRecorder !== "undefined";
+  const userAgentData = (navigator as Navigator & {
+    userAgentData?: { brands?: Array<{ brand: string; version: string }> };
+  }).userAgentData;
+  const browserBrands = userAgentData?.brands ?? [];
+  const hasNonStableChannel = browserBrands.some(({ brand }) =>
+    /\b(beta|dev|canary|nightly|unstable)\b/i.test(brand)
+  );
+  const hasSupportedStableBrand = browserBrands.some(({ brand }) =>
+    brand === "Google Chrome" || brand === "Microsoft Edge"
+  );
 
   if (!isWindows) return { supported: false, reason: "نسخه MVP فقط Windows desktop را پشتیبانی می‌کند." };
   if (!isChrome && !isEdge) return { supported: false, reason: "لطفاً از نسخه پایدار Chrome یا Edge استفاده کنید." };
+  if (hasNonStableChannel || (browserBrands.length > 0 && !hasSupportedStableBrand)) {
+    return { supported: false, reason: "لطفاً فقط از نسخه پایدار Google Chrome یا Microsoft Edge استفاده کنید." };
+  }
   if (!hasMedia || !hasRecorder) return { supported: false, reason: "مرورگر شما APIهای لازم برای ضبط را ندارد." };
   return { supported: true };
 }

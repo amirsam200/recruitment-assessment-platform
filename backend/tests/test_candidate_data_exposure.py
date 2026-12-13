@@ -3,6 +3,8 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from app.enums import AttemptStatus
+from app.api.routes.candidate import identity_matches_registered_contacts
+from app.schemas import IdentityVerifyRequest
 from app.schemas import (
     AttemptDetailOut,
     AttemptOut,
@@ -27,6 +29,31 @@ def make_attempt_data():
         "max_score": 100,
         "recording_status": "COMPLETED",
     }
+
+
+def test_identity_requires_all_registered_contact_fields():
+    candidate = type("Candidate", (), {"email": "person@example.com", "phone": "+989121234567"})()
+
+    assert identity_matches_registered_contacts(
+        candidate,
+        IdentityVerifyRequest(email="person@example.com", phone="+989121234567"),
+    )
+    assert not identity_matches_registered_contacts(
+        candidate,
+        IdentityVerifyRequest(email="person@example.com"),
+    )
+    assert not identity_matches_registered_contacts(
+        candidate,
+        IdentityVerifyRequest(email="person@example.com", phone="+989121234568"),
+    )
+
+
+def test_identity_accepts_the_only_contact_registered_by_hr():
+    candidate = type("Candidate", (), {"email": None, "phone": "09121234567"})()
+    assert identity_matches_registered_contacts(
+        candidate,
+        IdentityVerifyRequest(phone="09121234567"),
+    )
 
 
 def test_candidate_attempt_response_excludes_sensitive_fields():
@@ -58,6 +85,7 @@ def test_attempt_state_uses_candidate_attempt_schema():
         attempt=attempt_data,
         current_question=None,
         answers=[],
+        total_questions=3,
     )
 
     response = state.model_dump()

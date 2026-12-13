@@ -15,6 +15,7 @@ Base path: `/api/v1`
 - `GET /exams/{exam_id}`
 - `PATCH /exams/{exam_id}`
 - `POST /exams/{exam_id}/publish`
+- `POST /exams/{exam_id}/unpublish` (reverts a published exam to `CREATED` only if no attempt has started)
 - `POST /exams/{exam_id}/cancel`
 
 ### Exam Details Response
@@ -64,6 +65,7 @@ HR users can upload question and option images using `multipart/form-data` with 
 - `POST /candidate-links/{token}/consent`
 - `POST /candidate-links/{token}/start`
 - `GET /candidate/attempts/{attempt_id}`
+- `POST /candidate/attempts/{attempt_id}/skip-current` (confirms the current question as unanswered and advances once)
 - `PUT /candidate/attempts/{attempt_id}/answers/{question_id}`
 - `POST /candidate/attempts/{attempt_id}/submit`
 - `POST /candidate/attempts/{attempt_id}/events`
@@ -76,7 +78,7 @@ HR users can upload question and option images using `multipart/form-data` with 
 
 ## HR Review
 
-- `GET /hr/attempts`
+- `GET /hr/attempts` (optional query filters: `attempt_status`, `recording_complete`, and `decision`)
 - `GET /hr/attempts/{attempt_id}`
 - `PUT /hr/attempts/{attempt_id}/decision`
 - `GET /hr/recordings/{recording_id}/playback`

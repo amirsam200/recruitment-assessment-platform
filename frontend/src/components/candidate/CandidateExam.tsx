@@ -30,6 +30,9 @@ export function CandidateExam({
   const [online, setOnline] = useState(true);
   const [sessionLost, setSessionLost] = useState(false);
   const wasInProgress = useRef(false);
+  const lastQuestionProgressAt = useRef(Date.now());
+  const idleStartedAt = useRef<number | null>(null);
+  const skipInFlight = useRef(false);
   const recorder = useAttemptRecorder(attemptId, state?.attempt.status === "IN_PROGRESS", initialStreams);
 
   const load = useCallback(async () => {
@@ -82,6 +85,21 @@ export function CandidateExam({
       void recorder.stopAndCompleteAll().catch(() => setError("تکمیل ضبط انجام نشد. لطفاً وضعیت فایل‌های ضبط را بررسی کنید."));
     }
   }, [state?.attempt.status, recorder.stopAndCompleteAll]);
+
+  useEffect(() => {
+    const status = state?.attempt.status;
+    if (status === "CANCELLED") {
+      idleStartedAt.current = null;
+      return;
+    }
+    if (
+      !["SUBMITTED", "TIMED_OUT", "INTERRUPTED"].includes(status ?? "") ||
+      idleStartedAt.current === null
+    ) return;
+    const durationMs = Date.now() - idleStartedAt.current;
+    idleStartedAt.current = null;
+    void api.createEvent(attemptId, "IDLE_ENDED", durationMs);
+  }, [attemptId, state?.attempt.status]);
 
   const resumeEventForPause = useRef<string | null>(null);
 
@@ -143,24 +161,12 @@ export function CandidateExam({
     document.addEventListener("paste", onPaste);
     document.addEventListener("cut", onCut);
 
-    let idle = false;
-    let idleStartedAt: number | null = null;
-    let lastActivity = Date.now();
-    const onActivity = () => {
-      lastActivity = Date.now();
-      if (idle) {
-        idle = false;
-        const duration = idleStartedAt === null ? undefined : Date.now() - idleStartedAt;
-        idleStartedAt = null;
-        void api.createEvent(attemptId, "IDLE_ENDED", duration);
-      }
-    };
-    const activityEvents = ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"] as const;
-    activityEvents.forEach((name) => window.addEventListener(name, onActivity, { passive: true }));
     const idleTimer = window.setInterval(() => {
-      if (!idle && Date.now() - lastActivity >= 60_000) {
-        idle = true;
-        idleStartedAt = Date.now();
+      const now = Date.now();
+      // PRD DD-10 defines inactivity by answer changes or advancing questions,
+      // not by incidental mouse/keyboard movement.
+      if (idleStartedAt.current === null && now - lastQuestionProgressAt.current >= 180_000) {
+        idleStartedAt.current = now;
         void api.createEvent(attemptId, "IDLE_STARTED");
       }
     }, 5000);
@@ -169,10 +175,18 @@ export function CandidateExam({
       document.removeEventListener("copy", onCopy);
       document.removeEventListener("paste", onPaste);
       document.removeEventListener("cut", onCut);
-      activityEvents.forEach((name) => window.removeEventListener(name, onActivity));
       window.clearInterval(idleTimer);
     };
   }, [attemptId, state?.attempt.status]);
+
+  function markQuestionProgress() {
+    const now = Date.now();
+    if (idleStartedAt.current !== null) {
+      void api.createEvent(attemptId, "IDLE_ENDED", now - idleStartedAt.current);
+      idleStartedAt.current = null;
+    }
+    lastQuestionProgressAt.current = now;
+  }
 
   async function choose(optionId: string) {
     if (!state?.current_question || saving || state.attempt.status !== "IN_PROGRESS" || state.attempt.paused_at) return;
@@ -184,6 +198,7 @@ export function CandidateExam({
     setSaving(true);
     try {
       await api.saveAnswer(attemptId, state.current_question.question.id, optionId);
+      markQuestionProgress();
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "ذخیره پاسخ انجام نشد.");
@@ -193,9 +208,43 @@ export function CandidateExam({
     }
   }
 
+  async function skipCurrent() {
+    if (
+      submitting ||
+      saving ||
+      skipInFlight.current ||
+      !state?.current_question ||
+      state.attempt.status !== "IN_PROGRESS" ||
+      state.attempt.paused_at
+    ) return;
+    if (!recorder.state.cameraActive || !recorder.state.screenActive) {
+      setError("تا زمان فعال‌شدن هر دو ضبط دوربین و صفحه‌نمایش، امکان عبور از سؤال وجود ندارد.");
+      return;
+    }
+    if (!window.confirm("این سؤال بدون پاسخ ثبت می‌شود. می‌توانید به سؤال بعدی بروید. ادامه می‌دهید؟")) return;
+    skipInFlight.current = true;
+    setSaving(true);
+    setError("");
+    try {
+      const updated = await api.skipCurrentQuestion(attemptId);
+      markQuestionProgress();
+      setState(updated);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "عبور از سؤال انجام نشد.");
+      await load();
+    } finally {
+      skipInFlight.current = false;
+      setSaving(false);
+    }
+  }
+
   async function submit() {
     if (submitting || !state || state.attempt.status !== "IN_PROGRESS") return;
-    if (!window.confirm("آیا از ثبت نهایی آزمون مطمئن هستید؟ بعد از ثبت امکان ادامه آزمون وجود ندارد.")) return;
+    const unanswered = Math.max(0, state.total_questions - state.answers.length);
+    const confirmation = unanswered > 0
+      ? `تعداد ${unanswered} سؤال بی‌پاسخ باقی می‌ماند و برای آن‌ها صفر ثبت می‌شود. آیا از ثبت نهایی آزمون مطمئن هستید؟`
+      : "آیا از ثبت نهایی آزمون مطمئن هستید؟ بعد از ثبت امکان ادامه آزمون وجود ندارد.";
+    if (!window.confirm(confirmation)) return;
     setSubmitting(true);
     setError("");
     try {
@@ -212,7 +261,8 @@ export function CandidateExam({
 
   const current = state?.current_question;
   const answered = state?.answers.length ?? 0;
-  const totalQuestions = Math.max(answered + (current ? 1 : 0), state?.attempt.current_question_index ?? 1);
+  const totalQuestions = state?.total_questions ?? 0;
+  const progressedQuestions = current ? current.position : totalQuestions;
 
   if (loading) return <div className="candidate-exam-page"><div className="container card">در حال بارگذاری آزمون...</div></div>;
   if (sessionLost) return (
@@ -286,7 +336,7 @@ export function CandidateExam({
           {recorder.error && <div className="error" style={{ marginBottom: 14 }}>{recorder.error}</div>}
           {error && <div className="error" style={{ marginBottom: 14 }}>{error}</div>}
 
-          <div className="candidate-question-progress"><div style={{ width: `${Math.min(100, answered / Math.max(1, totalQuestions) * 100)}%` }} /></div>
+          <div className="candidate-question-progress"><div style={{ width: `${Math.min(100, progressedQuestions / Math.max(1, totalQuestions) * 100)}%` }} /></div>
 
           {current ? (
             <div style={{ marginTop: 22 }}>
@@ -343,15 +393,21 @@ export function CandidateExam({
                 ))}
               </div>
               <p className="muted" style={{ marginTop: 14 }}>با انتخاب گزینه، پاسخ همان لحظه در سرور ذخیره می‌شود و به سؤال بعدی می‌روید.</p>
+              <div className="actions" style={{ marginTop: 14 }}>
+                <button className="btn secondary" disabled={saving || submitting || Boolean(state.attempt.paused_at) || !recorder.state.cameraActive || !recorder.state.screenActive} onClick={() => void skipCurrent()}>
+                  عبور از این سؤال بدون پاسخ
+                </button>
+              </div>
             </div>
           ) : (
-            <div className="stack" style={{ marginTop: 22 }}>
-              <div className="success">همه سؤال‌ها پاسخ داده شده‌اند.</div>
-              <button className="btn primary" disabled={submitting} onClick={() => void submit()}>
-                {submitting ? "در حال ثبت نهایی و تکمیل ضبط..." : "ثبت نهایی آزمون"}
-              </button>
-            </div>
+            <div className="success" style={{ marginTop: 22 }}>به آخرین سؤال رسیده‌اید.</div>
           )}
+          <div className="actions" style={{ marginTop: 18 }}>
+            <button className="btn primary" disabled={submitting || saving} onClick={() => void submit()}>
+              {submitting ? "در حال ثبت نهایی و تکمیل ضبط..." : "پایان آزمون"}
+            </button>
+            <span className="muted">سؤال‌های بی‌پاسخ: {Math.max(0, totalQuestions - answered).toLocaleString("fa-IR")}</span>
+          </div>
         </div>
       </div>
     </div>

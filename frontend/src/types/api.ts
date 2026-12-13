@@ -88,6 +88,7 @@ export interface AttemptStateOut {
   attempt: CandidateAttemptOut;
   current_question: AttemptQuestionOut | null;
   answers: AnswerOut[];
+  total_questions: number;
 }
 
 export interface RecordingStartResponse {

@@ -3,14 +3,14 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Response, status
 from fastapi.responses import FileResponse
 from pathlib import Path
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from ...config import get_settings
 from ...db import get_db
 from ...dependencies import get_current_hr
-from ...enums import AttemptStatus, ExamStatus
+from ...enums import AttemptStatus, ExamStatus, HRDecisionValue, RecordingStatus
 from ...errors import api_error
 from ...models import Attempt, Candidate, Event, Exam, HRDecision, HRUser, Question, Recording
 from ...schemas import (
@@ -69,7 +69,14 @@ def attempt_out(attempt: Attempt) -> AttemptOut:
 
 
 @router.get("/attempts", response_model=list[AttemptListItemOut])
-async def list_attempts(exam_id: UUID | None = None, user: HRUser = Depends(get_current_hr), db: AsyncSession = Depends(get_db)):
+async def list_attempts(
+    exam_id: UUID | None = None,
+    attempt_status: AttemptStatus | None = None,
+    recording_complete: bool | None = None,
+    decision: str | None = None,
+    user: HRUser = Depends(get_current_hr),
+    db: AsyncSession = Depends(get_db),
+):
     stmt = (
         select(Attempt)
         .join(Exam, Exam.id == Attempt.exam_id)
@@ -78,6 +85,29 @@ async def list_attempts(exam_id: UUID | None = None, user: HRUser = Depends(get_
     )
     if exam_id:
         stmt = stmt.where(Attempt.exam_id == exam_id)
+    if attempt_status:
+        stmt = stmt.where(Attempt.status == attempt_status)
+    if recording_complete is True:
+        stmt = stmt.where(Attempt.recording_status == RecordingStatus.COMPLETE)
+    elif recording_complete is False:
+        stmt = stmt.where(
+            or_(
+                Attempt.recording_status.is_(None),
+                Attempt.recording_status != RecordingStatus.COMPLETE,
+            )
+        )
+    if decision is not None:
+        stmt = stmt.outerjoin(HRDecision, HRDecision.attempt_id == Attempt.id)
+        if decision == "UNSET":
+            stmt = stmt.where(HRDecision.id.is_(None))
+        elif decision in {item.value for item in HRDecisionValue}:
+            stmt = stmt.where(HRDecision.decision == HRDecisionValue(decision))
+        else:
+            raise api_error(
+                "INVALID_DECISION_FILTER",
+                "decision must be UNSET, ACCEPT, REJECT, or NEEDS_REVIEW.",
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+            )
     result = await db.execute(stmt.order_by(Attempt.started_at.desc().nullslast()))
     attempts = list(result.scalars().all())
     for attempt in attempts:

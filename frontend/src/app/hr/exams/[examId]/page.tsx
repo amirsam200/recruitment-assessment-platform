@@ -16,11 +16,15 @@ export default function ExamDetailsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [publishing, setPublishing] = useState(false);
+  const [unpublishing, setUnpublishing] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [deletingQuestionId, setDeletingQuestionId] = useState<string | null>(null);
   const [attempts, setAttempts] = useState<AttemptListItemOut[]>([]);
   const [attemptsLoading, setAttemptsLoading] = useState(true);
   const [attemptsError, setAttemptsError] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [recordingFilter, setRecordingFilter] = useState("");
+  const [decisionFilter, setDecisionFilter] = useState("");
   const [downloadingExcel, setDownloadingExcel] = useState(false);
   const [excelError, setExcelError] = useState("");
 
@@ -79,7 +83,11 @@ export default function ExamDetailsPage() {
     setAttemptsLoading(true);
     setAttemptsError("");
     try {
-      setAttempts(await api.getHRAttempts(examId));
+      setAttempts(await api.getHRAttempts(examId, {
+        status: statusFilter || undefined,
+        recording: recordingFilter ? (recordingFilter as "COMPLETE" | "INCOMPLETE") : undefined,
+        decision: decisionFilter || undefined,
+      }));
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         router.replace("/login");
@@ -89,7 +97,7 @@ export default function ExamDetailsPage() {
     } finally {
       setAttemptsLoading(false);
     }
-  }, [examId, router]);
+  }, [examId, router, statusFilter, recordingFilter, decisionFilter]);
 
   useEffect(() => {
     void loadAttempts();
@@ -121,6 +129,25 @@ export default function ExamDetailsPage() {
       );
     } finally {
       setPublishing(false);
+    }
+  }
+
+  async function handleUnpublishExam() {
+    if (!window.confirm("آزمون به پیش‌نویس بازمی‌گردد و تا انتشار مجدد شروع آن ممکن نخواهد بود. ادامه می‌دهید؟")) return;
+    setUnpublishing(true);
+    setError("");
+    try {
+      await api.unpublishExam(examId);
+      const updatedExam = await api.getExam(examId);
+      setExam(updatedExam);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        router.replace("/login");
+        return;
+      }
+      setError(err instanceof ApiError ? err.message : "بازگردانی آزمون به پیش‌نویس ناموفق بود.");
+    } finally {
+      setUnpublishing(false);
     }
   }
 
@@ -253,6 +280,11 @@ export default function ExamDetailsPage() {
             {publishing ? "در حال انتشار..." : "انتشار آزمون"}
           </button>
           {exam.status === "PUBLISHED" && (
+            <button className="btn secondary" onClick={() => void handleUnpublishExam()} disabled={unpublishing || cancelling}>
+              {unpublishing ? "در حال بازگردانی..." : "بازگردانی به پیش‌نویس"}
+            </button>
+          )}
+          {exam.status === "PUBLISHED" && (
             <button className="btn secondary exam-delete-button" onClick={() => void handleCancelExam()} disabled={cancelling}>
               {cancelling ? "در حال لغو..." : "لغو آزمون"}
             </button>
@@ -316,14 +348,46 @@ export default function ExamDetailsPage() {
           <button className="btn secondary" onClick={() => void loadAttempts()} disabled={attemptsLoading}>{attemptsLoading ? "در حال دریافت..." : "به‌روزرسانی"}</button>
           <button className="btn secondary" onClick={() => void downloadExcel()} disabled={downloadingExcel}>{downloadingExcel ? "در حال آماده‌سازی..." : "دانلود Excel"}</button>
         </div>
+        <div className="exam-attempt-toolbar" aria-label="فیلتر تلاش‌ها">
+          <label className="candidate-entry-field">
+            <span>وضعیت تلاش</span>
+            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+              <option value="">همه وضعیت‌ها</option>
+              <option value="NOT_STARTED">شروع‌نشده</option>
+              <option value="IN_PROGRESS">در حال انجام</option>
+              <option value="SUBMITTED">ارسال‌شده</option>
+              <option value="TIMED_OUT">پایان زمان</option>
+              <option value="INTERRUPTED">متوقف‌شده</option>
+              <option value="CANCELLED">لغوشده</option>
+            </select>
+          </label>
+          <label className="candidate-entry-field">
+            <span>وضعیت ضبط</span>
+            <select value={recordingFilter} onChange={(e) => setRecordingFilter(e.target.value)}>
+              <option value="">همه وضعیت‌ها</option>
+              <option value="COMPLETE">کامل</option>
+              <option value="INCOMPLETE">ناقص یا بدون ضبط کامل</option>
+            </select>
+          </label>
+          <label className="candidate-entry-field">
+            <span>تصمیم HR</span>
+            <select value={decisionFilter} onChange={(e) => setDecisionFilter(e.target.value)}>
+              <option value="">همه تصمیم‌ها</option>
+              <option value="UNSET">ثبت‌نشده</option>
+              <option value="ACCEPT">قبول</option>
+              <option value="REJECT">رد</option>
+              <option value="NEEDS_REVIEW">نیازمند بازبینی</option>
+            </select>
+          </label>
+        </div>
         {attemptsError && <div className="error">{attemptsError}</div>}
         {excelError && <div className="error">{excelError}</div>}
         {attemptsLoading ? <div className="exam-empty-state"><span className="hr-loading-dot" /><p className="muted">در حال دریافت تلاش‌ها...</p></div> :
           attempts.length === 0 ? <div className="exam-empty-state"><span className="hr-empty-icon">◎</span><strong>هنوز تلاشی ثبت نشده است</strong><p className="muted">پس از شروع آزمون توسط داوطلبان، نتایج اینجا نمایش داده می‌شود.</p></div> :
           <div className="exam-attempt-list">
-            {attempts.map(({attempt,candidate}) => (
+            {attempts.map(({attempt,candidate}, index) => (
               <article key={attempt.id} className="exam-attempt-row">
-                <div className="exam-candidate-avatar">{candidate.first_name?.charAt(0) || "د"}</div>
+                <div className="exam-candidate-avatar" aria-label={`شماره ردیف ${index + 1}`}>{(index + 1).toLocaleString("fa-IR")}</div>
                 <div className="exam-candidate-info">
                   <strong>{candidate.first_name} {candidate.last_name}</strong>
                   <span>{candidate.email || candidate.phone || "بدون اطلاعات تماس"}</span>

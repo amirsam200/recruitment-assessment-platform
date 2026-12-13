@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, status
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -111,6 +111,41 @@ async def publish_exam(exam_id: UUID, user: HRUser = Depends(get_current_hr), db
     return exam
 
 
+@router.post("/exams/{exam_id}/unpublish", response_model=ExamOut)
+async def unpublish_exam(
+    exam_id: UUID,
+    user: HRUser = Depends(get_current_hr),
+    db: AsyncSession = Depends(get_db),
+):
+    # Serialize against candidate start, which locks this same exam row.
+    exam = await get_owned_exam(db, exam_id, user, for_update=True)
+    if exam.status != ExamStatus.PUBLISHED:
+        raise api_error("INVALID_EXAM_STATE", "Only a PUBLISHED exam can be reverted to draft.")
+
+    started_attempt = await db.scalar(
+        select(Attempt.id)
+        .where(
+            Attempt.exam_id == exam.id,
+            Attempt.status != AttemptStatus.NOT_STARTED,
+        )
+        .limit(1)
+    )
+    if started_attempt:
+        raise api_error(
+            "EXAM_ALREADY_STARTED",
+            "An exam cannot be unpublished after any candidate attempt has started.",
+            status.HTTP_409_CONFLICT,
+        )
+
+    # Identity verification may have created NOT_STARTED attempt rows. Keep
+    # those rows and their invitation links: no question snapshot exists yet,
+    # and the attempt can start against the edited exam after republishing.
+    exam.status = ExamStatus.CREATED
+    await db.commit()
+    await db.refresh(exam)
+    return exam
+
+
 @router.post("/exams/{exam_id}/cancel", response_model=ExamOut)
 async def cancel_exam(exam_id: UUID, user: HRUser = Depends(get_current_hr), db: AsyncSession = Depends(get_db)):
     # Serialize cancellation against candidate start/verification, which lock
@@ -118,11 +153,22 @@ async def cancel_exam(exam_id: UUID, user: HRUser = Depends(get_current_hr), db:
     exam = await get_owned_exam(db, exam_id, user, for_update=True)
     if exam.status == ExamStatus.CANCELLED:
         return exam
-    active = await db.scalar(
-        select(Attempt.id).where(Attempt.exam_id == exam.id, Attempt.status == AttemptStatus.IN_PROGRESS).limit(1)
+    # The PRD requires both open states to become terminal when HR cancels
+    # an exam. The exam row lock serializes this update against candidate start.
+    await db.execute(
+        update(Attempt)
+        .where(
+            Attempt.exam_id == exam.id,
+            Attempt.status.in_([AttemptStatus.NOT_STARTED, AttemptStatus.IN_PROGRESS]),
+        )
+        .values(
+            status=AttemptStatus.CANCELLED,
+            finished_at=now_utc(),
+            paused_at=None,
+            active_session_id=None,
+            session_seen_at=None,
+        )
     )
-    if active:
-        raise api_error("ACTIVE_ATTEMPT_EXISTS", "The exam cannot be cancelled while an attempt is in progress.")
     exam.status = ExamStatus.CANCELLED
     await db.commit()
     await db.refresh(exam)
