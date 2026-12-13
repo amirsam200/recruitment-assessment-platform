@@ -116,3 +116,14 @@ AI اختیاری است و نبود Provider نباید جریان اصلی آ�
 2. پرسش گزارشی: فقط چهار دسته پشتیبانی می‌شود: شمارش وضعیت‌ها، آمار نمره، بیشترین رخداد و ضبط ناقص. محاسبه عددی در Backend انجام می‌شود و مدل فقط می‌تواند متن نتیجه را صورت‌بندی کند؛ در صورت خطا، متن ثابت فارسی استفاده می‌شود.
 
 AI ابزار کمکی برای مرور اطلاعات است، نه ارزیاب مستقل یا تصمیم‌گیر استخدامی.
+
+ 
+## HR Investigator Agent (Spec 08)
+
+- Code lives in `app/services/agent/`; endpoint: `POST /api/v1/hr/agent/investigate`.
+- **Loop:** Plan → Act → Observe → optional Replan → Finish. Tool calls are capped at eight; the runner fails closed for an unknown tool.
+- **Tools:** `filter_attempts`, `top_by_events`, `score_stats`, `attempt_timeline` and `intersect`. They are pure read-only functions over one exam snapshot.
+- **Planner:** current planner is `RuleBasedPlanner`; no LLM or network call selects tools. API and UI disclose this explicitly.
+- **Data boundary:** snapshot excludes question/answer/option/key text and event metadata. Candidate name is included only for display to the authenticated owning HR user. No data leaves the service. Any future LLM planner must receive a separately minimized payload with no name, email, phone, question text, answer text, option text, key, image or recording.
+- **Output:** Persian template summary, evidence rows and a fixed human-review disclaimer. It never writes an HR decision or declares cheating.
+- **Scale:** current snapshot loads all attempts/events for the selected exam into memory. For larger exams, add bounded pagination/aggregation and an explicit resource limit before production use.

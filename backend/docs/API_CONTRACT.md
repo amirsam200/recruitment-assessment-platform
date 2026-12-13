@@ -156,3 +156,14 @@ After successful identity verification, the backend sets an HttpOnly candidate s
 ## HR dashboard summary
 
 - `GET /api/v1/hr/dashboard/summary` returns the number of published exams, candidate registrations, completed attempts, and finalized attempts awaiting an HR decision.
+
+ 
+## HR investigator agent (Spec 08)
+
+- `POST /api/v1/hr/agent/investigate` requires an HR session (401 when unauthenticated) and ownership of the requested exam (404 otherwise).
+- The endpoint is read-only. It loads an exam snapshot and executes an allowlisted rule-based planner; it performs no DB writes and makes no external network call.
+- Request: `{ "exam_id": "<uuid>", "question": "<Persian investigation question>" }`; question length is 1–500 characters.
+- Response contains `planner: "rules"`, goal, supported flag, plan/act/observe/replan/finish steps, a Persian answer, evidence rows and a mandatory human-review disclaimer.
+- Unsupported questions return `supported=false`, no evidence and no fabricated metrics.
+- Candidate name is returned only to the authenticated owning HR user for display. It is not sent to a language model; no LLM planner is implemented in this version.
+- The UI must label the planner as rule-based and must not describe its prioritization as a cheating verdict or hiring recommendation.

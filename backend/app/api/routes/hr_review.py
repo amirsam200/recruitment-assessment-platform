@@ -15,6 +15,7 @@ from ...errors import api_error
 from ...models import Attempt, Candidate, Event, Exam, HRDecision, HRUser, Question, Recording
 from ...schemas import (
     AIQueryRequest,
+    AgentInvestigationRequest,
     AnswerOut,
     AttemptDetailOut,
     AttemptListItemOut,
@@ -26,6 +27,9 @@ from ...schemas import (
     RecordingOut,
 )
 from ...services.ai import build_event_summary_input, query_report, summarize_events_with_optional_provider
+from ...services.agent.planner import RuleBasedPlanner
+from ...services.agent.runner import run_investigation
+from ...services.agent.snapshot import load_exam_snapshot
 from ...services.excel_export import build_headers, build_rows, write_workbook
 from ...services.core import expire_if_needed, load_attempt_graph, utcnow
 
@@ -273,6 +277,16 @@ async def report_query(payload: AIQueryRequest, user: HRUser = Depends(get_curre
     if not exam:
         raise api_error("EXAM_NOT_FOUND", "Exam not found.", status.HTTP_404_NOT_FOUND)
     return await query_report(db, payload.exam_id, payload.question)
+
+
+@router.post("/agent/investigate")
+async def agent_investigate(payload: AgentInvestigationRequest, user: HRUser = Depends(get_current_hr), db: AsyncSession = Depends(get_db)):
+    # Read-only: only the exam owner can inspect this snapshot; no database writes or network calls.
+    exam = await db.scalar(select(Exam).where(Exam.id == payload.exam_id, Exam.created_by == user.id))
+    if not exam:
+        raise api_error("EXAM_NOT_FOUND", "Exam not found.", status.HTTP_404_NOT_FOUND)
+    snapshot = await load_exam_snapshot(db, payload.exam_id)
+    return run_investigation(snapshot, payload.question, RuleBasedPlanner()).to_dict()
 
 
 @router.get("/dashboard/summary")

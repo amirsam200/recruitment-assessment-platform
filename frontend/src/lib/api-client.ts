@@ -13,6 +13,7 @@ import type {
   HRDashboardSummary,
   AISummaryOut,
   AIQueryOut,
+  AgentInvestigationOut,
 } from "@/types/api";
 
 import type {
@@ -368,6 +369,12 @@ export const api = {
 
   queryHRReport: (examId: string, question: string) =>
     request<AIQueryOut>("/hr/reports/query", {
+      method: "POST",
+      body: JSON.stringify({ exam_id: examId, question }),
+    }),
+
+  investigateHR: (examId: string, question: string) =>
+    request<AgentInvestigationOut>("/hr/agent/investigate", {
       method: "POST",
       body: JSON.stringify({ exam_id: examId, question }),
     }),

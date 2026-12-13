@@ -7,6 +7,7 @@ import Link from "next/link";
 import { api, ApiError } from "@/lib/api-client";
 import type { AIQueryOut } from "@/types/api";
 import type { Exam } from "@/types/hr";
+import InvestigatorAgent from "@/components/hr/InvestigatorAgent";
 
 const reports = [
   { title: "توزیع وضعیت تلاش‌ها", description: "تعداد تلاش‌ها بر اساس وضعیت داوطلبان", question: "تعداد تلاش‌ها بر اساس وضعیت", icon: "◷" },
@@ -160,6 +161,7 @@ export default function HRReportsPage() {
       <div className="hr-report-note">
         اعداد و نتایج از پایگاه داده محاسبه می‌شوند. مدل زبانی در صورت فعال بودن Provider فقط متن پاسخ را صورت‌بندی می‌کند و مرجع محاسبات نیست. این گزارش‌ها برای پشتیبانی از بررسی انسانی هستند و تصمیم استخدامی خودکار نمی‌گیرند.
       </div>
+          <InvestigatorAgent examId={examId} />
     </main>
   );
 }

@@ -334,6 +334,11 @@ class AIQueryRequest(BaseModel):
     exam_id: UUID
 
 
+class AgentInvestigationRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=500)
+    exam_id: UUID
+
+
 class AISummaryOut(BaseModel):
     available: bool
     summary: str | None = None

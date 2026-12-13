@@ -175,3 +175,34 @@ export interface AISummaryOut {
 }
 
 
+
+export type AgentStepKind = "plan" | "act" | "observe" | "replan" | "finish";
+
+export interface AgentStep {
+  kind: AgentStepKind;
+  text_fa: string;
+  tool?: string;
+  args?: Record<string, unknown>;
+  row_count?: number;
+  summary_fa?: string;
+}
+
+export interface AgentEvidence {
+  attempt_id: string;
+  candidate_name: string;
+  score_pct: number | null;
+  status: string;
+  recording: string;
+  event_count: number;
+  reason_fa: string;
+}
+
+export interface AgentInvestigationOut {
+  planner: "rules";
+  goal: string | null;
+  supported: boolean;
+  steps: AgentStep[];
+  answer_fa: string;
+  evidence: AgentEvidence[];
+  disclaimer_fa: string;
+}
