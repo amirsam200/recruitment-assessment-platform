@@ -133,6 +133,30 @@ export const api = {
       method: "POST",
     }),
 
+  // HR Excel export: binary response, with filename from Content-Disposition.
+  downloadExamExcel: async (examId: string) => {
+    const response = await fetch(
+      `${API_BASE}/hr/reports/excel?exam_id=${encodeURIComponent(examId)}`,
+      { credentials: "include", cache: "no-store" }
+    );
+    if (!response.ok) {
+      let body: { error?: { code?: string; message?: string } } | null = null;
+      try {
+        body = await response.json();
+      } catch {
+        body = null;
+      }
+      throw new ApiError(
+        response.status,
+        body?.error?.code ?? "HTTP_ERROR",
+        body?.error?.message ?? "دریافت فایل Excel با مشکل مواجه شد."
+      );
+    }
+    const disposition = response.headers.get("Content-Disposition") ?? "";
+    const match = disposition.match(/filename="?([^";]+)"?/i);
+    return { blob: await response.blob(), filename: match?.[1] ?? `exam_${examId}.xlsx` };
+  },
+
   cancelExam: (examId: string) =>
     request<Exam>(`/exams/${encodeURIComponent(examId)}/cancel`, {
       method: "POST",

@@ -89,6 +89,8 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    # Expose the exported workbook filename to the HR frontend.
+    expose_headers=["Content-Disposition"],
 )
 
 

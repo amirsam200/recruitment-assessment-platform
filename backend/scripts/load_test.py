@@ -16,6 +16,7 @@ import platform
 import statistics
 import sys
 import time
+import uuid
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -185,10 +186,12 @@ async def load_client(stats: Stats, index: int, token: str, email: str, attempt_
                                      "recording-start", json={"type": kind})
                 r.raise_for_status()
                 recordings.append(r.json())
-            for _ in range(QUESTIONS):
+            for sequence in range(QUESTIONS):
                 for rec in recordings:
                     upload = ORIGIN + urlsplit(rec["upload_url"]).path  # same API, IPv4
+                    # Match the recording upload contract and make each chunk retry-safe.
                     await stats.call(c, "POST", upload, "upload",
+                                     params={"sequence": sequence, "chunk_id": str(uuid.uuid4())},
                                      files={"file": ("chunk.webm", CHUNK, "video/webm")})
                 await answer_current(stats, c, attempt["id"])
             for rec in recordings:
@@ -404,9 +407,10 @@ async def main(args: argparse.Namespace) -> int:
         submitted = sum(listed[a]["status"] == "SUBMITTED" for a in load_ids if a in listed)
         checks.append(Check("Load attempts Submitted", submitted == LOAD_CLIENTS, f"{submitted}/{LOAD_CLIENTS}"))
         explicit = Counter(listed[a]["recording_status"] for a in load_ids if a in listed)
-        n_explicit = explicit["COMPLETE"] + explicit["INCOMPLETE"]
-        checks.append(Check("AC2 recording status explicit (complete/incomplete)", n_explicit == LOAD_CLIENTS,
-                            f"{dict(explicit)}"))
+        upload_errors = sum(n for (stage, *_), n in stats.errors.items() if stage == "upload")
+        checks.append(Check("AC2 all load recordings COMPLETE with zero upload errors",
+                            explicit["COMPLETE"] == LOAD_CLIENTS and upload_errors == 0,
+                            f"{dict(explicit)}, upload errors={upload_errors}"))
 
         if args.smoke:
             extra = links[LOAD_CLIENTS:]

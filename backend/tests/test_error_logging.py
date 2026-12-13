@@ -64,6 +64,13 @@ def test_500_has_cors_header_for_allowed_origin(client):
     assert response.headers["access-control-allow-origin"] == ALLOWED_ORIGIN
 
 
+def test_cors_exposes_content_disposition_for_downloads(client):
+    app.dependency_overrides[get_db] = _not_found_db
+    response = client.get(LINK_URL, headers={"Origin": ALLOWED_ORIGIN})
+    exposed = response.headers.get("access-control-expose-headers", "")
+    assert "content-disposition" in exposed.lower()
+
+
 def test_access_log_masks_candidate_token():
     record = _access_record("/api/v1/candidate-links/SECRET123/start")
     assert CandidateTokenFilter().filter(record) is True

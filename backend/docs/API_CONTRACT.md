@@ -127,7 +127,7 @@ Unsupported questions return an explicit unsupported response and do not fabrica
 
 ## Implemented MVP additions
 
-- `POST /candidate/recordings/{recording_id}/upload` — local/demo recording upload.
+- `POST /candidate/recordings/{recording_id}/upload?sequence={n}&chunk_id={uuid}` — local/demo recording upload. `sequence` (non-negative integer) and `chunk_id` (UUID) are required; identical retries are idempotent.
 - `GET /hr/recordings/{recording_id}/file` — authenticated HR playback file for local/demo storage.
 
 ### Candidate session boundary
@@ -146,7 +146,7 @@ After successful identity verification, the backend sets an HttpOnly candidate s
 
 ## HR Excel and AI reports
 
-- `GET /api/v1/hr/reports/excel?exam_id={exam_id}` exports the expanded FR-28 workbook, with question-answer columns, Tehran-local timestamps, recording gaps and HR decisions.
+- `GET /api/v1/hr/reports/excel?exam_id={exam_id}` exports the expanded FR-28 workbook, with question-answer columns, Tehran-local timestamps, recording gaps and HR decisions. The filename is returned in `Content-Disposition`, which CORS exposes to allowed origins.
 - `POST /api/v1/hr/attempts/{attempt_id}/ai-summary` sends only event type, Tehran-local time and duration to the optional AI provider. Event metadata is excluded.
 - `POST /api/v1/hr/reports/query` supports the existing four report intents and returns computed results with a Persian answer or deterministic fallback.
 

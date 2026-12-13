@@ -21,6 +21,32 @@ export default function ExamDetailsPage() {
   const [attempts, setAttempts] = useState<AttemptListItemOut[]>([]);
   const [attemptsLoading, setAttemptsLoading] = useState(true);
   const [attemptsError, setAttemptsError] = useState("");
+  const [downloadingExcel, setDownloadingExcel] = useState(false);
+  const [excelError, setExcelError] = useState("");
+
+  async function downloadExcel() {
+    setDownloadingExcel(true);
+    setExcelError("");
+    try {
+      const { blob, filename } = await api.downloadExamExcel(examId);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        router.replace("/login");
+        return;
+      }
+      setExcelError(err instanceof ApiError ? err.message : "دریافت فایل Excel با مشکل مواجه شد.");
+    } finally {
+      setDownloadingExcel(false);
+    }
+  }
 
   const loadExam = useCallback(async () => {
     setLoading(true);
@@ -288,8 +314,10 @@ export default function ExamDetailsPage() {
         <div className="exam-attempt-toolbar">
           <button className="btn secondary" onClick={() => router.push(`/hr/exams/${examId}/candidates`)}>مدیریت داوطلبان</button>
           <button className="btn secondary" onClick={() => void loadAttempts()} disabled={attemptsLoading}>{attemptsLoading ? "در حال دریافت..." : "به‌روزرسانی"}</button>
+          <button className="btn secondary" onClick={() => void downloadExcel()} disabled={downloadingExcel}>{downloadingExcel ? "در حال آماده‌سازی..." : "دانلود Excel"}</button>
         </div>
         {attemptsError && <div className="error">{attemptsError}</div>}
+        {excelError && <div className="error">{excelError}</div>}
         {attemptsLoading ? <div className="exam-empty-state"><span className="hr-loading-dot" /><p className="muted">در حال دریافت تلاش‌ها...</p></div> :
           attempts.length === 0 ? <div className="exam-empty-state"><span className="hr-empty-icon">◎</span><strong>هنوز تلاشی ثبت نشده است</strong><p className="muted">پس از شروع آزمون توسط داوطلبان، نتایج اینجا نمایش داده می‌شود.</p></div> :
           <div className="exam-attempt-list">
