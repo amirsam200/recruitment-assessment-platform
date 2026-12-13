@@ -67,3 +67,25 @@ On main commit `02d31fa27c8ea9e424c2da79d4f1b8ac703a4523`:
 - Frontend checks workflow: success, run `49079483204`.
 
 The backend workflow runs pytest against PostgreSQL 16 and compiles the backend. The frontend workflow installs dependencies, checks TypeScript, and builds the Next.js production frontend.
+
+
+## Addendum: current repository state after PR #43
+
+The inventory above is a historical snapshot through PR #40. It is intentionally preserved as an audit artifact and must not be interpreted as the current count.
+
+A refreshed repository listing on 2026-12-13 shows:
+
+- Total pull requests: **34**
+- Merged: **31**
+- Closed without merge: **3**
+- Open: **0** at the time of this refresh
+- PR #41: merged; documentation refresh.
+- PR #42: merged; HR Excel download and recording load-test upload contract.
+- PR #43: merged; candidate-flow/spec-compliance and 90-day retention implementation.
+
+Main after PR #43: `4b7c2f71234611d633436559e015c5e19cc85452`.
+Backend CI run `49105677782` and Frontend CI run `49105677748` passed on that exact commit.
+
+PR #46 (HR Investigator Agent) is merged into main as `4b7c2f7`. Its rule-based read-only planner, allowlisted tools, authenticated endpoint and HR UI are part of the current baseline.
+
+The retention/traceability update is tracked in the current PR based on `4b7c2f7`; it remains unmerged until its CI and review gates pass.

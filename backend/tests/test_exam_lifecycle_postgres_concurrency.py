@@ -381,11 +381,22 @@ def test_postgres_dd14_retention_dry_run_and_apply_preserve_score_and_hr_decisio
                 attempt.finished_at = now - timedelta(days=92)
                 attempt.score = Decimal("1")
                 attempt.max_score = Decimal("1")
+                attempt.deadline_at = now - timedelta(days=92)
+                attempt.paused_at = now - timedelta(days=92)
+                attempt.active_session_id = "retention-session"
+                attempt.session_seen_at = now - timedelta(days=92)
+                attempt.current_question_index = 1
+                attempt.consent_accepted = True
+                attempt.consent_version = "v1"
+                attempt.consent_accepted_at = now - timedelta(days=92)
+                attempt.preflight = {"browser": "Chrome", "camera": True, "screen": True}
+                attempt.recording_status = RecordingStatus.COMPLETE
                 candidate = await db.get(Candidate, attempt.candidate_id)
                 link = await db.get(CandidateLink, attempt.link_id)
                 link.token_encrypted = "recoverable-encrypted-token"
                 question = await db.scalar(select(Question).where(Question.exam_id == exam_id))
                 option = await db.scalar(select(Option).where(Option.question_id == question.id))
+                db.add(AttemptQuestion(attempt_id=attempt_id, question_id=question.id, position=0))
                 db.add(Answer(attempt_id=attempt_id, question_id=question.id, option_id=option.id))
                 db.add(Event(attempt_id=attempt_id, type=EventType.TAB_HIDDEN))
                 db.add(Recording(
@@ -417,14 +428,20 @@ def test_postgres_dd14_retention_dry_run_and_apply_preserve_score_and_hr_decisio
                 preview = await retention.cleanup_expired_data(db, now=now, apply=False)
                 assert preview["eligible_exams"] == 1
                 assert preview["answers"] == 1
+                assert preview["attempt_questions"] == 1
                 assert preview["events"] == 1
                 assert preview["recordings"] == 1
+                assert preview["candidate_links"] == 1
+                assert preview["deleted_files"] == 0
                 assert (storage_root / "camera.webm").exists()
 
             async with session_factory() as db:
                 applied = await retention.cleanup_expired_data(db, now=now, apply=True)
                 assert applied["dry_run"] is False
                 assert applied["eligible_exams"] == 1
+                assert applied["attempt_questions"] == 1
+                assert applied["candidate_links"] == 1
+                assert applied["deleted_files"] == 2
 
             async with session_factory() as db:
                 candidate = await db.get(Candidate, candidate_id)
@@ -437,6 +454,20 @@ def test_postgres_dd14_retention_dry_run_and_apply_preserve_score_and_hr_decisio
                 assert applied["anonymized_candidates"] == 1
                 assert attempt.score == Decimal("1")
                 assert attempt.max_score == Decimal("1")
+                assert attempt.status == AttemptStatus.SUBMITTED
+                assert attempt.started_at is None
+                assert attempt.deadline_at is None
+                assert attempt.paused_at is None
+                assert attempt.finished_at is None
+                assert attempt.active_session_id is None
+                assert attempt.session_seen_at is None
+                assert attempt.current_question_index == 0
+                assert attempt.consent_accepted is False
+                assert attempt.consent_version is None
+                assert attempt.consent_accepted_at is None
+                assert attempt.preflight is None
+                assert attempt.recording_status is None
+                assert await db.scalar(select(AttemptQuestion.id).where(AttemptQuestion.attempt_id == attempt_id)) is None
                 assert await db.scalar(select(Answer.id).where(Answer.attempt_id == attempt_id)) is None
                 assert await db.scalar(select(Event.id).where(Event.attempt_id == attempt_id)) is None
                 assert await db.scalar(select(Recording.id).where(Recording.attempt_id == attempt_id)) is None

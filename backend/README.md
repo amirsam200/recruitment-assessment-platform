@@ -7,6 +7,7 @@
 - [معماری فعلی](docs/ARCHITECTURE.md)
 - [راهنمای HR](docs/HR_GUIDE.md)
 - [محدودیت‌ها و ملاحظات استقرار](docs/LIMITATIONS.md)
+- [ماتریس جامع انطباق با PRD](docs/PRD_TRACEABILITY.md)
 - [شواهد تست و اعتبارسنجی](docs/TEST_EVIDENCE.md)
 - [نتایج Load Test و Smoke](docs/LOAD_TEST_RESULT.md)
 - [قرارداد API](docs/API_CONTRACT.md)

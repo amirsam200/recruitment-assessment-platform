@@ -1,83 +1,68 @@
 # Okala MVP: Current Implementation Status
 
-This document describes the current `main` branch, not the original skeleton checkpoint.
+**Current baseline:** `main` at `4b7c2f71234611d633436559e015c5e19cc85452` (PR #43 merged).
 
-## Current baseline
-
-- Main commit: `02d31fa27c8ea9e424c2da79d4f1b8ac703a4523`
-- Latest merged feature: PR #40, HR reporting and analysis workspace.
-- Repository PR audit snapshot through PR #40: 31 prior pull requests; 28 merged and 3 closed without merge. PR #41 is the current documentation-only update and is tracked separately. See [PR status audit](docs/PR_STATUS.md).
+This document separates implemented MVP behavior from acceptance evidence and production deployment readiness. The complete requirement-by-requirement matrix is [PRD_TRACEABILITY.md](docs/PRD_TRACEABILITY.md).
 
 ## Implemented product capabilities
 
-1. HR authentication with signed HttpOnly cookies and exam-scoped authorization.
-2. Exam creation, editing before publication, publishing, and cancellation.
-3. Question and option management, including validated JPEG, PNG, and WebP uploads.
-4. Candidate management and unique invitation links.
-5. Candidate identity verification, consent, and session-bound attempt start.
-6. Persisted question order, server-side deadlines, answer persistence, and deterministic scoring.
-7. Browser event collection with bounded metadata filtering.
-8. Separate camera and screen recordings with segmented storage.
-9. Recording pause/resume, 120-second interruption handling, and active-session controls.
-10. Stable chunk identifiers, sequence validation, idempotent upload retries, and ordered final assembly.
-11. HR attempt review, recording playback, and human decisions: ACCEPT, REJECT, NEEDS_REVIEW.
-12. Excel export with candidate, answer, event, recording, and HR decision details.
-13. Operational dashboard indicators.
-14. Deterministic monitoring-event summaries with optional constrained AI phrasing.
-15. HR reporting workspace with four supported query intents: attempt status counts, score statistics, most monitoring events, and incomplete recordings.
-16. Links from report result rows to the corresponding HR attempt detail page.
-17. Jalali date picker in HR exam creation; internal date values remain Gregorian ISO strings.
-18. Tracked SQL migration runner with PostgreSQL advisory locking, per-migration transactions, SHA-256 history, and checksum drift detection.
+1. HR authentication with signed HttpOnly sessions, ownership checks, CSRF/Origin controls, and login throttling.
+2. Exam creation, editing before first start, publishing, unpublishing before any attempt starts, and cancellation.
+3. Question/option management, validated image uploads (JPEG, PNG, WebP), and per-attempt question ordering.
+4. Candidate registration, unique invitation links, identity matching against every registered contact field, and session-bound attempts.
+5. Consent version/time capture, browser preflight, camera and screen permission checks; microphone is not requested.
+6. Server-authoritative deadlines, answer persistence, question skip, final submission from any question, and deterministic scoring.
+7. Browser monitoring events with bounded metadata and explicit limitations.
+8. Separate camera/screen recordings, segmented storage, idempotent upload retries, pause/resume recovery, and 120-second interruption handling.
+9. HR attempt review, authenticated recording playback, event summaries, and human decisions (ACCEPT/REJECT/NEEDS_REVIEW).
+10. HR filters by attempt status, recording completeness, and decision.
+11. Excel export with the full FR-28 column groups, fixed question-ID ordering, Tehran timestamps, net duration, event details, recording gaps, and HR decision.
+12. HR dashboard and four deterministic report intents.
+13. Optional constrained AI phrasing; deterministic SQL/backend remains the source of every number.
+14. Dry-run-first 90-day retention cleanup command and service. The current compliance branch further clears attempt question snapshots and transient attempt metadata.
 
-## Latest validation on main
+## Current validation baseline
 
-Validated commit: `02d31fa27c8ea9e424c2da79d4f1b8ac703a4523`.
+- Main baseline for this PR: `4b7c2f71234611d633436559e015c5e19cc85452` (PR #46 includes the HR Investigator Agent).
+- Backend CI on this exact commit: successful, run `49105677782`.
+- Frontend CI on this exact commit: successful, run `49105677748`.
+- The CI evidence above is for the main baseline. The audit branch head `0c2db016517f14c0866bb428fe17c3b507228502` also passed Backend run `49118158179` and Frontend run `49118158162`.
+- User-confirmed manual checks include identity matching, unsupported-browser message, skip, partial submission/scoring, 180-second Idle, cancellation/unpublish behavior, HR filters, inline recording playback, Excel download, and retention dry run.
 
-- Backend CI workflow: completed successfully (run `49079482870`).
-  - Runs `python -m pytest -q` against PostgreSQL 16 and `python -m compileall -q app tests`.
-- Frontend CI workflow: completed successfully (run `49079483204`).
-  - Runs `npm ci`, `npx tsc --noEmit`, and `npm run build`.
-- Local Windows TypeScript and Next.js production build passed on the final PR #40 head before squash merge.
-- Manual browser checks for the four report intents, report-to-attempt navigation, duplicate React keys, Persian event-summary dates, and Jalali date persistence passed in the user's local development environment.
+## Scope and evidence caveats
 
-The manual browser results are development-environment checks, not cross-browser compatibility or production-capacity guarantees. The current CI result is tied to the exact main SHA above.
+- The historical 20-attempt load test stored 100 answers with p95 133 ms and no unexpected errors. Recording payload bytes were synthetic; this does not prove 20 simultaneous real camera/screen recordings are playable.
+- Historical smoke evidence: 14/14 and long smoke 18/18. These were local development runs, not production infrastructure tests.
+- Browser checks are user-reported local evidence. No claim is made that the assistant directly ran the user's local browser or PowerShell.
+- The unsupported-browser screen was observed, but a Network-panel capture proving that no invitation details are fetched before rejection remains outstanding.
+- FR-28 is implemented in code and covered by Excel unit tests. Do not mark Excel as partial merely because the older PRD audit note was stale.
 
-## Automated load and smoke evidence
+## Beyond-spec features intentionally retained
 
-Historical local evidence is recorded in [TEST_EVIDENCE.md](docs/TEST_EVIDENCE.md) and [LOAD_TEST_RESULT.md](docs/LOAD_TEST_RESULT.md). It includes a 20-attempt load run and smoke scenarios for pause/resume, session handling, and Excel export. The long smoke run also covered the 120-second interruption scenario.
+- Rule-based event summary when no provider is configured or a provider fails.
+- Deterministic/template report answers without an API key.
+- Optional constrained provider phrasing.
+- WebP upload support.
+- Segmented recording, retries, pause/recovery, HR dashboard and richer Excel.
+- HR Investigator Agent was merged in PR #46 and is included in this main baseline.
 
-## Remaining production-readiness work
+These capabilities are product bonuses, not extra baseline-compliance points. AI must never invent events, calculate figures independently, diagnose cheating, or make hiring decisions.
 
-- Move recordings and uploaded images to durable shared object storage, with backup, retention, and access policies.
-- Use shared storage for login throttling before deploying multiple workers or instances.
-- Configure production secrets, HTTPS, exact allowed origins, database credentials, backups, and disk/storage monitoring.
-- Decide on operational expiry scheduling and monitoring for attempts and stale sessions.
-- Run load and browser compatibility tests against the actual production infrastructure.
-- Review privacy notices, consent retention, and organizational data-handling requirements before real candidate use.
+## Production-readiness gaps
 
-## First run
+The MVP is not yet certified for real organizational candidate data. Before production use:
 
-From `backend`:
+1. Move recordings and images to durable shared object storage or a properly managed persistent volume.
+2. Configure and test database and file backup/restore.
+3. Move process-local login throttling to a shared store before multiple workers/instances.
+4. Configure HTTPS, production secrets, exact allowed origins, secure cookies, database credentials and file permissions.
+5. Install and monitor a daily 90-day retention schedule; the repository command alone is not an active schedule.
+6. Add expiry/stale-session scheduling and monitoring.
+7. Configure disk/object-storage capacity alerts, operational logs and failure alerts.
+8. Run 20 concurrent attempts with real recording payloads on infrastructure similar to the target.
+9. Finalize the consent/privacy notice. Question/option images are exam-content assets and are explicitly retained by the approved NFR-09 policy.
+10. Decide whether a restricted read-only support role is required.
 
-```powershell
-python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
-copy .env.example .env
-```
+## Run locally
 
-Set unique `SECRET_KEY` and `ADMIN_PASSWORD` values in `.env`, then start PostgreSQL, apply tracked migrations, and start the API:
-
-```powershell
-docker compose up -d
-python -m app.migrate
-uvicorn app.main:app --reload --port 8000
-```
-
-In another Backend terminal, seed optional demo data:
-
-```powershell
-python scripts/seed_demo.py
-```
-
-See `README.md` and `docs/HR_GUIDE.md` for the operational walkthrough.
+See [README](README.md), [HR Guide](docs/HR_GUIDE.md), [Architecture](docs/ARCHITECTURE.md), [API Contract](docs/API_CONTRACT.md), [Test Evidence](docs/TEST_EVIDENCE.md), and [PRD Traceability](docs/PRD_TRACEABILITY.md).

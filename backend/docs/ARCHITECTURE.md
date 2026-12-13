@@ -91,13 +91,14 @@ API با پیشوند `/api/v1` ارائه می‌شود. قرارداد endpoin
 - مدت Pause بازیابی‌شده توسط سرور محاسبه و به deadline افزوده می‌شود.
 - نشست فعال با heartbeat پایگاه داده کنترل می‌شود. پنجره تشخیص نشست تازه حدود ۳۰ ثانیه است؛ این کنترل تضمین مطلقِ بازنبودن مرورگر دیگر نیست.
 - انقضای تلاش‌ها lazy است: در درخواست‌های مرتبط ارزیابی می‌شود و scheduler پس‌زمینه وجود ندارد.
+- پاک‌سازی ۹۰روزه با فرمان مستقل و dry-run-first ارائه شده است؛ فعال‌سازی روزانه، گزارش اجرا و هشدار شکست مسئولیت استقرار است و در مخزن زمان‌بندی فعال وجود ندارد.
 
 ## ضبط و تصویر
 
 - ضبط دوربین و صفحه به‌صورت Recordingهای مجزا و segmentهای شماره‌گذاری‌شده نگهداری می‌شوند.
 - وضعیت هر segment صریح است: `RECORDING`، `COMPLETE`، `INCOMPLETE` یا `INTERRUPTED`.
 - فایل‌های ضبط در مسیر محلی `RECORDINGS_DIR` قرار می‌گیرند و پخش HR از endpoint احرازشده انجام می‌شود.
-- تصویر سؤال و گزینه از مسیر `POST /api/v1/hr/images` بارگذاری می‌شود؛ JPEG، PNG و WebP معتبر تا ۵ مگابایت پذیرفته می‌شوند.
+- تصویر سؤال و گزینه از مسیر `POST /api/v1/hr/images` بارگذاری می‌شود؛ JPEG، PNG و WebP معتبر تا ۵ مگابایت پذیرفته می‌شوند. WebP فراتر از PNG/JPEG baseline سند است و به‌عنوان قابلیت اضافه حفظ شده است.
 - ذخیره‌سازی فعلی فایل‌ها برای MVP محلی است و معادل معماری object storage مقیاس‌پذیر نیست.
 
 ### قرارداد مسیر ذخیره‌سازی ضبط
@@ -117,13 +118,18 @@ AI اختیاری است و نبود Provider نباید جریان اصلی آ�
 
 AI ابزار کمکی برای مرور اطلاعات است، نه ارزیاب مستقل یا تصمیم‌گیر استخدامی.
 
- 
-## HR Investigator Agent (Spec 08)
+## Retention و حذف داده
 
-- Code lives in `app/services/agent/`; endpoint: `POST /api/v1/hr/agent/investigate`.
-- **Loop:** Plan → Act → Observe → optional Replan → Finish. Tool calls are capped at eight; the runner fails closed for an unknown tool.
-- **Tools:** `filter_attempts`, `top_by_events`, `score_stats`, `attempt_timeline` and `intersect`. They are pure read-only functions over one exam snapshot.
-- **Planner:** current planner is `RuleBasedPlanner`; no LLM or network call selects tools. API and UI disclose this explicitly.
-- **Data boundary:** snapshot excludes question/answer/option/key text and event metadata. Candidate name is included only for display to the authenticated owning HR user. No data leaves the service. Any future LLM planner must receive a separately minimized payload with no name, email, phone, question text, answer text, option text, key, image or recording.
-- **Output:** Persian template summary, evidence rows and a fixed human-review disclaimer. It never writes an HR decision or declares cheating.
-- **Scale:** current snapshot loads all attempts/events for the selected exam into memory. For larger exams, add bounded pagination/aggregation and an explicit resource limit before production use.
+- معیار واجدشرایط‌شدن آزمون، گذشت ۹۰ روز از `link_end_at` است.
+- فرمان `python -m scripts.run_retention_cleanup` فقط Dry Run انجام می‌دهد؛ `--apply` حذف واقعی را اجرا می‌کند.
+- دامنه پاک‌سازی شامل فایل ضبط و قطعات، Answer، Event، AttemptQuestion، اطلاعات تماس/نام داوطلب و داده موقت و زمانی تلاش است؛ شناسه تلاش، وضعیت، نمره، بیشینه نمره و آخرین تصمیم HR حفظ می‌شوند.
+- تصاویر Question/Option دارایی محتوایی آزمون‌اند و در پاک‌سازی ۹۰روزه حذف نمی‌شوند. این سیاست محصولی تصویب شده است؛ دامنه حذف به داده‌های داوطلب و تلاش محدود می‌ماند.
+- اجرای خودکار روزانه، مانیتورینگ و هشدار در محیط مقصد باید جداگانه تنظیم شود.
+
+## Investigator Agent (ادغام‌شده در main با PR #46)
+
+- PR #46 ایجنت بازرس HR قانون‌محور و read-only را در `main` ادغام کرده است.
+- حلقه Plan/Act/Observe/Replan/Finish و ابزارهای allowlist روی Snapshot ساخته‌شده از داده آزمون اجرا می‌شوند.
+- Planner فعلی RuleBased است و هیچ LLM یا تماس شبکه‌ای برای انتخاب ابزار انجام نمی‌دهد.
+- Snapshot فعلی شامل نام نمایشی داوطلب برای ارائه به HR است؛ اگر در آینده LLMPlanner اضافه شود، نام و هر PII باید پیش از هر ارسال بیرونی حذف شود. ابزارها/خروجی‌های مدل باید فقط شناسه‌های مستعار و آمار مجاز را ببینند.
+- ایجنت نباید تصمیم HR ثبت کند، تقلب را تشخیص دهد یا نمره استخدامی بسازد.
