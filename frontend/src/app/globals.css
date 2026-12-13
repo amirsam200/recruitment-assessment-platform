@@ -661,3 +661,45 @@ a { color: inherit; }
 .jalali-calendar-footer button{padding:6px 9px;border:0;border-radius:8px;background:transparent;color:var(--accent-dark);font-size:10px;font-weight:800}
 .jalali-calendar-footer button:hover{background:var(--accent-soft)}
 @media(max-width:700px){.jalali-calendar{width:min(330px,calc(100vw - 66px))}}
+
+
+/* HR reporting workspace */
+.hr-reports-page{display:grid;gap:22px;padding-bottom:48px}
+.hr-reports-intro{display:flex;align-items:flex-start;justify-content:space-between;gap:18px}
+.hr-reports-intro h1{margin:4px 0 7px;font-size:26px;font-weight:900}
+.hr-reports-intro p{margin:0;color:var(--muted);font-size:12px;line-height:1.9}
+.hr-report-scope{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:16px;border:1px solid var(--border);border-radius:14px;background:#fff}
+.hr-report-scope label{font-size:11px;font-weight:800}
+.hr-report-scope select{min-width:min(360px,100%);min-height:43px;padding:8px 12px;border:1px solid var(--border);border-radius:10px;background:#fff;color:var(--text)}
+.hr-report-quick-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.hr-report-quick{display:grid;gap:9px;min-height:125px;padding:16px;border:1px solid var(--border);border-radius:14px;background:#fff;text-align:right;transition:border-color .15s,transform .15s}
+.hr-report-quick:hover{border-color:var(--accent);transform:translateY(-2px)}
+.hr-report-quick span{color:var(--accent-dark);font-size:20px}
+.hr-report-quick strong{font-size:12px}
+.hr-report-quick small{color:var(--muted);font-size:10px;line-height:1.7}
+.hr-report-query{display:grid;gap:13px;padding:20px;border:1px solid var(--border);border-radius:16px;background:#fff}
+.hr-report-query h2{margin:0;font-size:16px}
+.hr-report-query p{margin:0;color:var(--muted);font-size:11px;line-height:1.8}
+.hr-report-query-form{display:flex;gap:9px}
+.hr-report-query-form input{flex:1;min-width:0;min-height:46px;padding:10px 13px;border:1px solid var(--border);border-radius:10px;background:#fcfcfd}
+.hr-report-result{display:grid;gap:12px;padding:18px;border:1px solid var(--border);border-radius:14px;background:#fff}
+.hr-report-result-answer{font-size:14px;font-weight:800;line-height:2}
+.hr-report-result-meta{display:flex;gap:8px;flex-wrap:wrap;color:var(--muted);font-size:10px}
+.hr-report-result pre{max-height:300px;overflow:auto;padding:12px;border-radius:10px;background:#f6f7f9;direction:ltr;text-align:left;font-size:10px}
+.hr-report-note{padding:12px 14px;border-radius:10px;background:#f4f7f7;color:#52636a;font-size:10px;line-height:1.9}
+.hr-report-error{padding:12px 14px;border-radius:10px;background:#fff4f1;color:#a33d2b;font-size:11px}
+@media(max-width:900px){.hr-report-quick-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.hr-reports-intro{flex-direction:column}.hr-reports-intro h1{font-size:22px}.hr-report-quick-grid{grid-template-columns:1fr 1fr}.hr-report-quick{min-height:115px;padding:12px}.hr-report-query{padding:15px}.hr-report-query-form{flex-direction:column}.hr-report-query-form .btn{width:100%}.hr-report-scope{align-items:stretch;flex-direction:column}.hr-report-scope select{width:100%;min-width:0}}
+
+
+/* Navigable attempt rows in HR reports */
+.hr-report-attempts{display:grid;gap:10px;padding-top:8px}
+.hr-report-attempts h3{margin:0;font-size:12px;font-weight:850}
+.hr-report-attempt-list{display:grid;gap:8px}
+.hr-report-attempt-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px;border:1px solid var(--border);border-radius:11px;background:#fcfcfd}
+.hr-report-attempt-row>div{display:grid;gap:5px;min-width:0}
+.hr-report-attempt-row strong{font-size:11px}
+.hr-report-attempt-row code{direction:ltr;text-align:right;color:var(--muted);font-size:10px;overflow-wrap:anywhere}
+.hr-report-attempt-link{display:inline-flex;align-items:center;gap:7px;flex:0 0 auto;padding:8px 10px;border:1px solid #cfe7e3;border-radius:9px;background:var(--accent-soft);color:var(--accent-dark);font-size:10px;font-weight:800;text-decoration:none}
+.hr-report-attempt-link:hover{border-color:var(--accent);background:#def3ef}
+@media(max-width:600px){.hr-report-attempt-row{align-items:flex-start;flex-direction:column}.hr-report-attempt-link{width:100%;justify-content:center}}

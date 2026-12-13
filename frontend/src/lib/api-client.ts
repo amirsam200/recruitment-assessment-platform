@@ -12,6 +12,7 @@ import type {
   RecordingType,
   HRDashboardSummary,
   AISummaryOut,
+  AIQueryOut,
 } from "@/types/api";
 
 import type {
@@ -229,6 +230,12 @@ export const api = {
 
   getAttemptAISummary: (attemptId: string) =>
     request<AISummaryOut>(`/hr/attempts/${encodeURIComponent(attemptId)}/ai-summary`, { method: "POST" }),
+
+  queryHRReport: (examId: string, question: string) =>
+    request<AIQueryOut>("/hr/reports/query", {
+      method: "POST",
+      body: JSON.stringify({ exam_id: examId, question }),
+    }),
 
   setHRDecision: (attemptId: string, payload: HRDecisionRequest) =>
     request<HRDecisionOut>(`/hr/attempts/${encodeURIComponent(attemptId)}/decision`, {

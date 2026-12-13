@@ -30,7 +30,9 @@ export function HrWorkspaceShell({ children }: { children: React.ReactNode }) {
 
   const overviewActive = onDashboard && activeSection === "overview";
   const examsActive = !onDashboard || activeSection === "exams";
-  const pageTitle = onDashboard
+  const pageTitle = pathname === "/hr/reports"
+    ? "گزارش و تحلیل"
+    : onDashboard
     ? "داشبورد منابع انسانی"
     : pathname.includes("/attempts/")
       ? "بررسی داوطلب"
@@ -61,6 +63,9 @@ export function HrWorkspaceShell({ children }: { children: React.ReactNode }) {
         <nav className="hr-nav" aria-label="ناوبری اصلی">
           <Link href="/hr" aria-current={overviewActive ? "page" : undefined} onClick={() => setActiveSection("overview")} className={overviewActive ? "hr-nav-link active" : "hr-nav-link"}>
             <span className="hr-nav-icon">◫</span><span>نمای کلی</span>
+          </Link>
+          <Link href="/hr/reports" aria-current={pathname === "/hr/reports" ? "page" : undefined} className={pathname === "/hr/reports" ? "hr-nav-link active" : "hr-nav-link"}>
+            <span className="hr-nav-icon">▥</span><span>گزارش و تحلیل</span>
           </Link>
           <Link href="/hr#exams" aria-current={examsActive ? "page" : undefined} onClick={() => setActiveSection("exams")} className={examsActive ? "hr-nav-link active" : "hr-nav-link"}>
             <span className="hr-nav-icon">▤</span><span>آزمون‌ها</span>
