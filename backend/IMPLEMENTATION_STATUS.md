@@ -2,6 +2,12 @@
 
 This document describes the current `main` branch, not the original skeleton checkpoint.
 
+## Current baseline
+
+- Main commit: `02d31fa27c8ea9e424c2da79d4f1b8ac703a4523`
+- Latest merged feature: PR #40, HR reporting and analysis workspace.
+- Repository PR audit snapshot through PR #40: 31 prior pull requests; 28 merged and 3 closed without merge. PR #41 is the current documentation-only update and is tracked separately. See [PR status audit](docs/PR_STATUS.md).
+
 ## Implemented product capabilities
 
 1. HR authentication with signed HttpOnly cookies and exam-scoped authorization.
@@ -17,23 +23,28 @@ This document describes the current `main` branch, not the original skeleton che
 11. HR attempt review, recording playback, and human decisions: ACCEPT, REJECT, NEEDS_REVIEW.
 12. Excel export with candidate, answer, event, recording, and HR decision details.
 13. Operational dashboard indicators.
-14. Optional constrained AI event summaries and report-query intents.
-15. Tracked SQL migration runner with PostgreSQL advisory locking, per-migration transactions, SHA-256 history, and checksum drift detection.
+14. Deterministic monitoring-event summaries with optional constrained AI phrasing.
+15. HR reporting workspace with four supported query intents: attempt status counts, score statistics, most monitoring events, and incomplete recordings.
+16. Links from report result rows to the corresponding HR attempt detail page.
+17. Jalali date picker in HR exam creation; internal date values remain Gregorian ISO strings.
+18. Tracked SQL migration runner with PostgreSQL advisory locking, per-migration transactions, SHA-256 history, and checksum drift detection.
 
 ## Latest validation on main
 
-Latest main commit before the migration-runner PR: `6c4cf7443ef25074b6d9680ff98a5c60f762c550`.
+Validated commit: `02d31fa27c8ea9e424c2da79d4f1b8ac703a4523`.
 
-- Backend CI: **235 passed, 2 warnings**; `compileall` passed.
-- Frontend CI TypeScript check and Next.js production build passed.
-- Local Windows validation on this commit: `npm ci`, `npx --no-install tsc --noEmit`, and `npm run build` passed.
-- Manual browser validation on this commit: recording upload was blocked, the block was removed, retry succeeded, both camera and screen recordings reached `COMPLETE`, both played inline in HR, and the captured content covered the period before and after the upload interruption.
+- Backend CI workflow: completed successfully (run `49079482870`).
+  - Runs `python -m pytest -q` against PostgreSQL 16 and `python -m compileall -q app tests`.
+- Frontend CI workflow: completed successfully (run `49079483204`).
+  - Runs `npm ci`, `npx tsc --noEmit`, and `npm run build`.
+- Local Windows TypeScript and Next.js production build passed on the final PR #40 head before squash merge.
+- Manual browser checks for the four report intents, report-to-attempt navigation, duplicate React keys, Persian event-summary dates, and Jalali date persistence passed in the user's local development environment.
 
-The manual browser result is a development-environment check, not a cross-browser compatibility or production-capacity guarantee.
+The manual browser results are development-environment checks, not cross-browser compatibility or production-capacity guarantees. The current CI result is tied to the exact main SHA above.
 
 ## Automated load and smoke evidence
 
-Historical local evidence is recorded in `docs/LOAD_TEST_RESULT.md` and `docs/TEST_EVIDENCE.md`. It includes a 20-attempt load run and smoke scenarios for pause/resume, session handling, and Excel export. The long smoke run also covered the 120-second interruption scenario.
+Historical local evidence is recorded in [TEST_EVIDENCE.md](docs/TEST_EVIDENCE.md) and [LOAD_TEST_RESULT.md](docs/LOAD_TEST_RESULT.md). It includes a 20-attempt load run and smoke scenarios for pause/resume, session handling, and Excel export. The long smoke run also covered the 120-second interruption scenario.
 
 ## Remaining production-readiness work
 
