@@ -312,7 +312,7 @@ export default function QuestionBankPage() {
         {error && <div className="error" role="alert">{error}</div>}
         {notice && <div className="card" role="status">{notice}</div>}
 
-        <section className="card stack">
+        <section id="bank-list" className="card stack">
           <div className="section-heading">
             <div>
               <h2 className="title">{editingItemId ? "ویرایش سؤال بانک" : "افزودن سؤال مستقل به بانک"}</h2>
@@ -377,7 +377,7 @@ export default function QuestionBankPage() {
         </section>
 
         <section className="grid question-bank-layout-grid" style={{ gridTemplateColumns: "minmax(0, 1fr) minmax(320px, .8fr)", gap: 16 }}>
-          <div className="card stack">
+          <div id="bank-categories" className="card stack">
             <h2 className="title">دسته‌بندی‌ها</h2>
             <form onSubmit={createCategory} className="stack">
               <div className="field"><label htmlFor="category-name">نام دسته‌بندی</label><input id="category-name" value={categoryName} onChange={e => setCategoryName(e.target.value)} minLength={2} required /></div>
