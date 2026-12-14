@@ -19,6 +19,21 @@ const difficultyLabels: Record<QuestionBankDifficulty, string> = {
 
 const emptyOptions = ["", "", "", ""];
 
+function getCategoryPath(categoryId: string, categories: QuestionCategory[]): string {
+  const categoriesById = new Map(categories.map(category => [category.id, category]));
+  const path: string[] = [];
+  const visited = new Set<string>();
+  let current = categoriesById.get(categoryId);
+
+  while (current && !visited.has(current.id)) {
+    visited.add(current.id);
+    path.unshift(current.name);
+    current = current.parent_id ? categoriesById.get(current.parent_id) : undefined;
+  }
+
+  return path.join(" ← ");
+}
+
 export default function QuestionBankPage() {
   const router = useRouter();
   const [items, setItems] = useState<QuestionBankItem[]>([]);
@@ -62,9 +77,15 @@ export default function QuestionBankPage() {
   const [backupCategoryId, setBackupCategoryId] = useState("");
   const [backupDifficulty, setBackupDifficulty] = useState<QuestionBankDifficulty>("MEDIUM");
 
-  const categoryNames = useMemo(
-    () => new Map(categories.map(category => [category.id, category.name])),
+  const categoryLabels = useMemo(
+    () => new Map(categories.map(category => [category.id, getCategoryPath(category.id, categories)])),
     [categories]
+  );
+  const categoryOptions = useMemo(
+    () => [...categories].sort((a, b) =>
+      (categoryLabels.get(a.id) ?? a.name).localeCompare(categoryLabels.get(b.id) ?? b.name, "fa")
+    ),
+    [categories, categoryLabels]
   );
   const targetExam = exams.find(exam => exam.id === targetExamId) ?? null;
 
@@ -390,7 +411,7 @@ export default function QuestionBankPage() {
                 <label htmlFor="bank-category">دسته‌بندی</label>
                 <select id="bank-category" value={categoryId} onChange={e => setCategoryId(e.target.value)}>
                   <option value="">بدون دسته‌بندی</option>
-                  {categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}
+                  {categoryOptions.map(category => <option key={category.id} value={category.id}>{categoryLabels.get(category.id) ?? category.name}</option>)}
                 </select>
               </div>
             </div>
@@ -452,15 +473,15 @@ export default function QuestionBankPage() {
                 <label htmlFor="category-parent">زیرمجموعه دسته‌بندی</label>
                 <select id="category-parent" value={parentCategoryId} onChange={e => setParentCategoryId(e.target.value)}>
                   <option value="">دسته‌بندی اصلی</option>
-                  {categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}
+                  {categoryOptions.map(category => <option key={category.id} value={category.id}>{categoryLabels.get(category.id) ?? category.name}</option>)}
                 </select>
               </div>
               <button className="btn secondary" disabled={saving}>ایجاد دسته‌بندی</button>
             </form>
             <div className="stack" style={{ gap: 6 }}>
-              {categories.map(category => (
-                <div key={category.id} className="badge" style={{ justifyContent: "space-between" }}>
-                  <span>{category.name}</span><small className="muted">{category.slug}</small>
+              {categoryOptions.map(category => (
+                <div key={category.id} className="badge" style={{ justifyContent: "space-between", gap: 12 }}>
+                  <span>{categoryLabels.get(category.id) ?? category.name}</span><small className="muted">{category.slug}</small>
                 </div>
               ))}
               {categories.length === 0 && <p className="muted">هنوز دسته‌بندی‌ای ساخته نشده است.</p>}
@@ -483,7 +504,7 @@ export default function QuestionBankPage() {
                   <label htmlFor="backup-category">دسته‌بندی برای سؤال‌های ذخیره‌شده</label>
                   <select id="backup-category" value={backupCategoryId} onChange={e => setBackupCategoryId(e.target.value)}>
                     <option value="">بدون دسته‌بندی</option>
-                    {categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}
+                    {categoryOptions.map(category => <option key={category.id} value={category.id}>{categoryLabels.get(category.id) ?? category.name}</option>)}
                   </select>
                 </div>
                 <div className="field">
@@ -517,7 +538,7 @@ export default function QuestionBankPage() {
           </div>
           <div className="grid question-bank-filter-grid" style={{ gridTemplateColumns: "2fr 1fr 1fr auto", gap: 10, alignItems: "end" }}>
             <div className="field"><label htmlFor="bank-search">جست‌وجو</label><input id="bank-search" value={search} onChange={e => setSearch(e.target.value)} placeholder="متن سؤال یا مهارت" onKeyDown={e => { if (e.key === "Enter") void refreshBank(); }} /></div>
-            <div className="field"><label htmlFor="bank-filter-category">دسته‌بندی</label><select id="bank-filter-category" value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)}><option value="">همه</option>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></div>
+            <div className="field"><label htmlFor="bank-filter-category">دسته‌بندی</label><select id="bank-filter-category" value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)}><option value="">همه</option>{categoryOptions.map(category => <option key={category.id} value={category.id}>{categoryLabels.get(category.id) ?? category.name}</option>)}</select></div>
             <div className="field"><label htmlFor="bank-filter-difficulty">دشواری</label><select id="bank-filter-difficulty" value={difficultyFilter} onChange={e => setDifficultyFilter(e.target.value as QuestionBankDifficulty | "")}><option value="">همه</option><option value="EASY">آسان</option><option value="MEDIUM">متوسط</option><option value="HARD">دشوار</option></select></div>
             <label style={{ display: "flex", alignItems: "center", gap: 7, paddingBottom: 10 }}><input type="checkbox" checked={includeArchived} onChange={e => setIncludeArchived(e.target.checked)} />نمایش بایگانی</label>
           </div>
@@ -528,7 +549,7 @@ export default function QuestionBankPage() {
                   <div style={{ minWidth: 0 }}>
                     <strong style={{ lineHeight: 1.9 }}>{item.text}</strong>
                     <div className="muted" style={{ display: "flex", flexWrap: "wrap", gap: 8, fontSize: 11, marginTop: 5 }}>
-                      <span>{categoryNames.get(item.category_id ?? "") ?? "بدون دسته‌بندی"}</span>
+                      <span>{categoryLabels.get(item.category_id ?? "") ?? "بدون دسته‌بندی"}</span>
                       <span>دشواری: {difficultyLabels[item.difficulty]}</span>
                       <span>بارم: {item.score}</span>
                       {item.skill && <span>مهارت: {item.skill}</span>}
