@@ -17,11 +17,11 @@ export default function OperationsLoginPage() {
     setError("");
     setLoading(true);
     try {
-      await api.operationsLogin(username.trim(), password);
-      router.replace("/ops");
+      const result = await api.operationsLogin(username.trim(), password);
+      router.replace(result.user.role === "TECH_SUPPORT" ? "/support" : "/ops");
     } catch (err) {
       setError(err instanceof ApiError && err.status === 401
-        ? "نام کاربری یا رمز عبور مدیر سامانه صحیح نیست."
+        ? "نام کاربری یا رمز عبور صحیح نیست."
         : err instanceof Error ? err.message : "ورود به پنل عملیات ناموفق بود.");
     } finally {
       setLoading(false);
@@ -34,11 +34,11 @@ export default function OperationsLoginPage() {
         <div className="login-brand"><BrandLogo compact /></div>
         <div style={{ textAlign: "center" }}>
           <h1 className="title" style={{ fontSize: 25 }}>ورود به پنل عملیات</h1>
-          <p className="subtitle">مدیریت سازمان‌ها و حساب‌های منابع انسانی</p>
+          <p className="subtitle">ورود یکپارچه مدیر عملیات و پشتیبان فنی</p>
         </div>
         <form onSubmit={submit} className="stack" style={{ gap: 16 }}>
           <div className="field">
-            <label htmlFor="ops-username">نام کاربری مدیر سامانه</label>
+            <label htmlFor="ops-username">نام کاربری</label>
             <input id="ops-username" autoComplete="username" value={username} onChange={e => setUsername(e.target.value)} required disabled={loading} />
           </div>
           <div className="field">
