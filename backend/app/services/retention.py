@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import secrets
 
-from sqlalchemy import delete, exists, not_, select, update
+from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import Answer, Attempt, AttemptQuestion, Candidate, CandidateLink, CandidateProfile, Event, Exam, Recording
@@ -172,21 +172,22 @@ async def cleanup_expired_data(
 
         await db.commit()
 
-    # Keep a reusable profile while at least one linked exam is still inside
-    # its 90-day window. Profiles never assigned to an exam age from creation.
-    has_retained_exam = exists(
-        select(Candidate.id)
+    # Retain a reusable profile until 90 days after the latest linked exam
+    # expires. Profiles never assigned to an exam age from their last update.
+    latest_exam_end = (
+        select(func.max(Exam.link_end_at))
+        .select_from(Candidate)
         .join(Exam, Exam.id == Candidate.exam_id)
-        .where(
-            Candidate.profile_id == CandidateProfile.id,
-            Exam.link_end_at > cutoff,
-        )
+        .where(Candidate.profile_id == CandidateProfile.id)
+        .scalar_subquery()
     )
     eligible_profile_ids = list((await db.scalars(
         select(CandidateProfile.id).where(
-            CandidateProfile.created_at <= cutoff,
-            not_(has_retained_exam),
             CandidateProfile.first_name != ANONYMIZED_FIRST_NAME,
+            or_(
+                and_(latest_exam_end.is_not(None), latest_exam_end <= cutoff),
+                and_(latest_exam_end.is_(None), CandidateProfile.updated_at <= cutoff),
+            ),
         )
     )).all())
     totals["eligible_candidate_profiles"] = len(eligible_profile_ids)
