@@ -1,6 +1,6 @@
 "use client";
 
-import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, ApiError, getImageUrl } from "@/lib/api-client";
 import type { Exam, ExamDetail, Question } from "@/types/hr";
@@ -33,6 +33,10 @@ export default function QuestionBankPage() {
   const [categoryFilter, setCategoryFilter] = useState("");
   const [difficultyFilter, setDifficultyFilter] = useState<QuestionBankDifficulty | "">("");
   const [includeArchived, setIncludeArchived] = useState(false);
+  const [hasMoreItems, setHasMoreItems] = useState(false);
+  const [listLoading, setListLoading] = useState(false);
+  const listRequestSequence = useRef(0);
+  const pageSize = 50;
 
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [questionText, setQuestionText] = useState("");
@@ -62,16 +66,25 @@ export default function QuestionBankPage() {
   );
   const targetExam = exams.find(exam => exam.id === targetExamId) ?? null;
 
-  const loadBank = useCallback(async () => {
+  const loadBank = useCallback(async (offset = 0, append = false) => {
+    const requestId = ++listRequestSequence.current;
+    setListLoading(true);
+    try {
     const rows = await api.getQuestionBank({
       search: search.trim() || undefined,
       categoryId: categoryFilter || undefined,
       difficulty: difficultyFilter || undefined,
       includeArchived,
-      limit: 100,
+      limit: pageSize,
+      offset,
     });
-    setItems(rows);
-  }, [search, categoryFilter, difficultyFilter, includeArchived]);
+    if (requestId !== listRequestSequence.current) return;
+    setItems(current => append ? [...current, ...rows] : rows);
+    setHasMoreItems(rows.length === pageSize);
+    } finally {
+      if (requestId === listRequestSequence.current) setListLoading(false);
+    }
+  }, [search, categoryFilter, difficultyFilter, includeArchived, listRequestSequence]);
 
   const loadInitial = useCallback(async () => {
     setLoading(true);
@@ -84,7 +97,7 @@ export default function QuestionBankPage() {
       setCategories(categoryRows);
       setExams(examRows);
       setTargetExamId(examRows.find(exam => exam.status === "CREATED")?.id ?? "");
-      setItems(await api.getQuestionBank({ limit: 100 }));
+
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         router.replace("/login");
@@ -99,6 +112,16 @@ export default function QuestionBankPage() {
   useEffect(() => {
     void loadInitial();
   }, [loadInitial]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void loadBank().catch(err => {
+        if (err instanceof ApiError && err.status === 401) router.replace("/login");
+        else setError(err instanceof Error ? err.message : "دریافت بانک سؤالات ناموفق بود.");
+      });
+    }, search.trim() ? 300 : 0);
+    return () => window.clearTimeout(timer);
+  }, [loadBank, router]);
 
   async function refreshBank() {
     setError("");
@@ -306,13 +329,13 @@ export default function QuestionBankPage() {
             <h1 className="title" style={{ margin: "6px 0" }}>بانک سؤالات</h1>
             <p className="subtitle" style={{ margin: 0 }}>سؤال‌ها را یک‌بار بسازید، دسته‌بندی کنید و در آزمون‌های مختلف استفاده کنید.</p>
           </div>
-          <div className="badge success">{activeItems.length} سؤال فعال</div>
+          <div className="badge success">{activeItems.length} سؤال فعال در نتایج بارگذاری‌شده</div>
         </header>
 
         {error && <div className="error" role="alert">{error}</div>}
         {notice && <div className="card" role="status">{notice}</div>}
 
-        <section className="card stack">
+        <section id="bank-create" className="card stack">
           <div className="section-heading">
             <div>
               <h2 className="title">{editingItemId ? "ویرایش سؤال بانک" : "افزودن سؤال مستقل به بانک"}</h2>
@@ -377,7 +400,7 @@ export default function QuestionBankPage() {
         </section>
 
         <section className="grid question-bank-layout-grid" style={{ gridTemplateColumns: "minmax(0, 1fr) minmax(320px, .8fr)", gap: 16 }}>
-          <div className="card stack">
+          <div id="bank-categories" className="card stack">
             <h2 className="title">دسته‌بندی‌ها</h2>
             <form onSubmit={createCategory} className="stack">
               <div className="field"><label htmlFor="category-name">نام دسته‌بندی</label><input id="category-name" value={categoryName} onChange={e => setCategoryName(e.target.value)} minLength={2} required /></div>
@@ -444,7 +467,7 @@ export default function QuestionBankPage() {
           </div>
         </section>
 
-        <section className="card stack">
+        <section id="bank-list" className="card stack">
           <div className="section-heading">
             <div><h2 className="title">فهرست بانک سؤالات</h2><p className="subtitle">سؤال‌های این فهرست فقط در فضای کاری سازمان شما دیده می‌شوند.</p></div>
             <button className="btn secondary" onClick={() => void refreshBank()}>به‌روزرسانی</button>
@@ -456,7 +479,7 @@ export default function QuestionBankPage() {
             <label style={{ display: "flex", alignItems: "center", gap: 7, paddingBottom: 10 }}><input type="checkbox" checked={includeArchived} onChange={e => setIncludeArchived(e.target.checked)} />نمایش بایگانی</label>
           </div>
           <div className="stack">
-            {loading ? <p className="muted">در حال دریافت بانک سؤالات...</p> : items.map(item => (
+            {(loading || listLoading) && items.length === 0 ? <p className="muted">در حال دریافت بانک سؤالات...</p> : items.map(item => (
               <article key={item.id} className="card stack" style={{ gap: 10 }}>
                 <div className="section-heading">
                   <div style={{ minWidth: 0 }}>
@@ -485,7 +508,9 @@ export default function QuestionBankPage() {
                 </div>
               </article>
             ))}
-            {!loading && items.length === 0 && <p className="muted">سؤالی با این فیلترها پیدا نشد.</p>}
+            {!loading && !listLoading && items.length === 0 && <p className="muted">سؤالی با این فیلترها پیدا نشد.</p>}
+            {listLoading && items.length > 0 && <p className="muted">در حال به‌روزرسانی فهرست...</p>}
+            {!listLoading && hasMoreItems && <button className="btn secondary" type="button" onClick={() => void loadBank(items.length, true)}>نمایش ۵۰ سؤال بعدی</button>}
           </div>
           <div className="field" style={{ maxWidth: 320 }}>
             <label htmlFor="target-exam">آزمون مقصد برای افزودن سؤال از بانک</label>

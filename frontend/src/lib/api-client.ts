@@ -29,6 +29,9 @@ import type {
   Candidate,
   CandidateCreate,
   CandidateLink,
+  CandidateProfile,
+  CandidateProfileCreate,
+  CandidateProfileUpdate,
 } from "@/types/hr";
 
 import type {
@@ -100,6 +103,11 @@ const API_ERROR_MESSAGES: Record<string, string> = {
   INVALID_QUESTION_TEXT: "متن سؤال معتبر نیست.",
   INVALID_QUESTION_SCORE: "بارم سؤال معتبر نیست.",
   CANDIDATE_NOT_FOUND: "داوطلب موردنظر پیدا نشد.",
+  CANDIDATE_PROFILE_NOT_FOUND: "پروفایل داوطلب موردنظر پیدا نشد.",
+  CANDIDATE_PROFILE_ANONYMIZED: "دوره نگهداری این پروفایل به پایان رسیده و اطلاعات آن قابل بازیابی نیست.",
+  CANDIDATE_PROFILE_INACTIVE: "پروفایل غیرفعال است و نمی‌توان آن را به آزمون اضافه کرد.",
+  CANDIDATE_ALREADY_IN_EXAM: "این داوطلب قبلاً به آزمون اضافه شده است.",
+  CANDIDATE_CONTACT_REQUIRED: "حداقل یک راه ارتباطی، ایمیل یا شماره تلفن، باید ثبت شده باشد.",
   INVALID_LINK: "لینک دعوت معتبر نیست یا وجود ندارد.",
   EXAM_UNAVAILABLE: "این آزمون در حال حاضر در دسترس نیست.",
   LINK_NOT_STARTED: "هنوز زمان شروع اعتبار لینک فرا نرسیده است.",
@@ -430,6 +438,34 @@ export const api = {
       `/exams/${encodeURIComponent(examId)}/candidates/${encodeURIComponent(candidateId)}/link`,
       { method: "POST" }
     ),
+
+  // HR Candidate Bank
+  getCandidateBank: (filters?: { search?: string; includeInactive?: boolean; limit?: number; offset?: number }) => {
+    const query = new URLSearchParams();
+    if (filters?.search) query.set("search", filters.search);
+    if (filters?.includeInactive) query.set("include_inactive", "true");
+    if (filters?.limit) query.set("limit", String(filters.limit));
+    if (filters?.offset) query.set("offset", String(filters.offset));
+    const suffix = query.toString();
+    return request<CandidateProfile[]>("/hr/candidate-bank" + (suffix ? "?" + suffix : ""));
+  },
+
+  createCandidateProfile: (payload: CandidateProfileCreate) =>
+    request<CandidateProfile>("/hr/candidate-bank", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  updateCandidateProfile: (profileId: string, payload: CandidateProfileUpdate) =>
+    request<CandidateProfile>("/hr/candidate-bank/" + encodeURIComponent(profileId), {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+
+  addCandidateProfileToExam: (examId: string, profileId: string) =>
+    request<Candidate>(`/hr/exams/${encodeURIComponent(examId)}/candidates/from-bank/${encodeURIComponent(profileId)}`, {
+      method: "POST",
+    }),
 
 
   inspectLink: (token: string) =>
