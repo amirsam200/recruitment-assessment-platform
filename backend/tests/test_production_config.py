@@ -24,7 +24,7 @@ def make_settings(**overrides):
         "S3_BUCKET": "",
         "S3_ENDPOINT_URL": None,
         "S3_REGION": "us-east-1",
-        "S3_ASSEMBLY_TEMP_DIR": "/srv/okala/tmp",
+        "S3_ASSEMBLY_TEMP_DIR": str(Path.cwd() / "var" / "tmp" / "okala"),
         "S3_ASSEMBLY_TEMP_DIR_CONFIGURED": True,
         "S3_ACCESS_KEY_ID": None,
         "S3_SECRET_ACCESS_KEY": None,
