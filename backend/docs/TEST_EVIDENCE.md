@@ -2,7 +2,7 @@
 
 این سند نوع شواهد و محدودیت هر نتیجه را جدا می‌کند. تست خودکار Backend، تست مرورگر و تست بار جایگزین یکدیگر نیستند.
 
-## ۱. آخرین main که پیش از ممیزی تأیید شد
+## ۱. خط مبنای CI پیش از زنجیره ممیزی
 
 - Commit: `bbd77162d32067bdf5fe5cc41ca404a219f59b55` (ادغام PR #48، پس از PR #46).
 - Backend CI: موفق، PR Run ID `49118430000`.
@@ -10,7 +10,7 @@
 - Backend workflow شامل pytest روی PostgreSQL 16 و compileall است.
 - Frontend workflow شامل نصب وابستگی‌ها، TypeScript check و Next.js production build است.
 
-**مهم:** این CI مربوط به Commit اصلی `main` است. PRهای سخت‌سازی Storage و S3 در شاخه‌های Draft جداگانه هستند و هنوز جزو `main` نیستند.
+**مهم:** این CI خط مبنای کد پیش از ادغام زنجیره Storage است. PRهای #49 تا #53 بعداً در main ادغام شدند و CI روی headهای نهایی آن‌ها موفق بود؛ PRهای #54 و #55 مستنداتی بودند و کد اجرایی را تغییر ندادند.
 
 ## ۲. شواهد دستی تأییدشده توسط کاربر
 
@@ -127,9 +127,9 @@ npm.cmd run build
 
 
 
-## ۱۰. شواهد شاخه‌های Storage (هنوز ادغام‌نشده)
+## ۱۰. شواهد تاریخی شاخه‌های Storage پیش از ادغام
 
-این PRها به‌صورت زنجیره‌ای و Draft ساخته شده‌اند؛ هیچ‌کدام هنوز در `main` ادغام نشده‌اند.
+این بخش وضعیت و CI ثبت‌شده هنگام آماده‌سازی PRهای #49 تا #52 را حفظ می‌کند. این PRها اکنون در `main` ادغام شده‌اند؛ وضعیت فعلی و شواهد headهای نهایی در بخش ۱۳ آمده است.
 
 ### PR #49: Storage Hardening
 - Backend CI روی آخرین head آن موفق شد: Run ID `49120053718`.
@@ -155,7 +155,7 @@ npm.cmd run build
 - پیش از انتخاب Provider باید endpoint واقعی مقصد، IAM، CORS/Range، signed URL، versioning، lifecycle، backup/restore و آزمون مرورگر در محیط هدف بررسی شوند.
 
 
-## ۱۱. PR #52: زمان‌بندی نگهداری و Runbookهای عملیاتی (هنوز ادغام‌نشده)
+## ۱۱. PR #52: زمان‌بندی نگهداری و Runbookهای عملیاتی (ادغام‌شده در main)
 
 - آخرین head کد و تست PR #52: `f6895ae4f347b68ca2469422fa3f6f31f4a6b9bc`.
 - Backend Push CI: موفق، Run ID `49125343599`؛ **۳۶۷ passed**، سپس compileall موفق.
@@ -167,7 +167,7 @@ npm.cmd run build
 - **هیچ دیتابیس محلی، فایل محلی، Bucket واقعی یا داده داوطلبی برای این PR تغییر نکرده است.**
 
 
-## ۱۲. PR #56: انقضای دوره‌ای تلاش و اصلاح فیلترهای HR (در انتظار CI)
+## ۱۲. PR #56: انقضای دوره‌ای تلاش و اصلاح فیلترهای HR (ادغام‌شده؛ CI موفق)
 
 - سرویس `app/services/attempt_expiry.py` فقط تلاش‌های `IN_PROGRESS` را که deadline سرورشان گذشته یا وقفه ضبط آن‌ها از ۱۲۰ ثانیه عبور کرده انتخاب می‌کند.
 - هر تغییر وضعیت با `expire_if_needed` و قفل ردیف دوباره بررسی می‌شود؛ رقابت با Resume/Submit نباید وضعیت را از روی snapshot قدیمی تغییر دهد.
@@ -176,8 +176,29 @@ npm.cmd run build
 - دو تست واحد برای Dry Run و Apply اضافه شده‌اند.
 - دو تست PostgreSQL برای نمایش تلاش منقضی در فیلتر TIMED_OUT، حذف آن از IN_PROGRESS، به‌روزرسانی Dashboard و تبدیل Pause بیش از ۱۲۰ ثانیه به INTERRUPTED اضافه شده‌اند. این تست‌ها به `TEST_POSTGRES_URL` نیاز دارند.
 - systemd service/timer مرجع با اجرای تقریباً یک‌دقیقه‌ای اضافه شده است؛ در محیط مقصد نصب/فعال نشده است.
-- Backend Push run `49209637319`: موفق؛ `371 passed, 2 warnings` در ۹٫۳۷ ثانیه و `compileall` موفق.
-- Backend PR run `49209674022`: موفق؛ `371 passed, 2 warnings` در ۱۴٫۷۳ ثانیه و `compileall` موفق.
-- Frontend PR run `49209674042`: موفق؛ TypeScript check و Next.js production build موفق.
-- این شواهد CI، صحت منطق و تست PostgreSQL در CI را تأیید می‌کنند؛ نصب systemd timer یا رفتار آن در زیرساخت مقصد را اثبات نمی‌کنند.
+- Backend Push run `49226934456`: موفق؛ `371 passed, 2 warnings` در ۹٫۳۷ ثانیه و `compileall` موفق.
+- Backend PR run `49226940622`: موفق؛ `371 passed, 2 warnings` در ۱۴٫۷۳ ثانیه و `compileall` موفق.
+- Frontend PR run `49226940561`: موفق؛ TypeScript check و Next.js production build موفق.
+- این شواهد CI روی head بازپایه‌گذاری‌شده `7cece2eecfd8248a6d87459a7eedd5bebe012f8c`، صحت منطق و تست PostgreSQL در CI را تأیید می‌کنند؛ نصب systemd timer یا رفتار آن در زیرساخت مقصد را اثبات نمی‌کنند.
 - هیچ دیتابیس محلی/عملیاتی یا داده داوطلبی تغییر نکرده است.
+
+## ۱۳. PRهای #57 تا #59 و وضعیت نهایی مخزن
+
+### PR #57: بسته آزمون پذیرش و دفتر آزمون‌های معوق
+- `ACCEPTANCE_TEST_PACK_FA.md` شامل سناریوهای گام‌به‌گام AC-02/04/05/07/08/09 و شواهد موردنیاز است.
+- `DEFERRED_VALIDATION_REGISTER_FA.md` آزمون‌های مرورگر، ضبط، Storage، امنیت و عملیات را ثبت می‌کند. موارد دستی و محیطی همچنان Deferred/Not Run هستند؛ هیچ Pass جدیدی صرفاً از روی وجود سند ثبت نشده است.
+
+### PR #58: بازبینی ایستای کد
+- گزارش `REMOTE_CODE_REVIEW_FA.md`، یافته‌های CR-01 تا CR-06 و ریسک‌های عملیاتی را ثبت می‌کند.
+- ردیف OPS-17 برای اجرای واقعی Silo در staging اضافه شده است. این آزمون به runtime، TLS، Signed URL، CORS، Range/206 و persistence نیاز دارد و هنوز اجرا نشده است.
+
+### PR #59: پاک‌سازی Chunkهای ضبط COMPLETE
+- سرویس پاک‌سازی فقط Recordingهای COMPLETE دارای storage key و فایل نهایی موجود را بررسی می‌کند.
+- Dry Run پیش‌فرض است؛ `--apply` صریح لازم است. فایل نهایی WebM و Chunkهای Recordingهای غیر COMPLETE حذف نمی‌شوند.
+- پس از پاک‌سازی، صفرشدن بایت‌های Chunk کنترل می‌شود؛ خطا یا حذف ناقص به‌صورت failure گزارش می‌شود.
+- Backend CI روی head `2d1d16edc8eafe9f0f0d5f7b7b98795be391a30e` موفق بود: Push run `49227850697` و PR run `49227856114`. Frontend PR run `49227856104` نیز موفق بود.
+- این CI شامل اجرای تست‌های S3-compatible با Silo است، اما Provider واقعی اُکالا را تأیید نمی‌کند.
+
+### خط مبنای فعلی
+- تمام PRهای #49 تا #59 در main ادغام شده‌اند؛ main در زمان ثبت این سند `318f73c178cb982958d0ec37d983100eac32d9b7` است.
+- هیچ‌یک از این ادغام‌ها، آزمون دستی Deferred، ضبط واقعی ۲۰ داوطلب، Restore Drill، نصب Schedulerها یا Provider smoke test را به‌صورت خودکار Pass نمی‌کند.

@@ -103,6 +103,7 @@
 | OPS-15 | پایش دیسک و فضای temp assembly | آستانه و alert | Deferred |
 | OPS-16 | idempotency پاک‌سازی multipart در Provider واقعی | retry چند worker و گزارش | Deferred |
 | OPS-17 / Silo-01 | اجرای واقعی PR #53 روی میزبان staging: startup image pin‌شده، health endpoint، دسترسی volume، ساخت bucket و application policy، Caddy/TLS، signed URL از شبکه مرورگر، CORS، Range/206 و persistence پس از restart | logهای startup، وضعیت container/volume، پاسخ‌های HTTP پاک‌سازی‌شده، شواهد مرورگر و Storage Audit | Deferred؛ PR #53 فقط config validation در CI دارد |
+| OPS-18 / REC-09 | اجرای Dry Run و Apply پاک‌سازی Chunkهای COMPLETE در staging با نمونه final object سالم و نمونه missing-final | گزارش CLI، شمارش Chunk قبل/بعد، Storage Audit و تأیید عدم حذف WebM نهایی | Deferred؛ نیازمند محیط staging و داده ساختگی |
 
 ### تصمیم‌های متعلق به Okala
 - تیم توسعه Provider مقصد را به‌جای Okala انتخاب نمی‌کند.
@@ -146,9 +147,9 @@
 
 ## ۸. کارهای قابل ادامه بدون محیط محلی
 
-- بازبینی ایستا و امنیتی کد PRهای #49 تا #57.
+- بازبینی ایستا و امنیتی کد PRهای #49 تا #59؛ همه این PRها اکنون در main ادغام شده‌اند.
 - بازبینی تست‌های واحد/یکپارچه برای failure path، race condition و idempotency.
-- بررسی سازگاری زنجیره PRها و base/head، بدون merge.
+- بررسی سازگاری زنجیره PRها و base/head؛ زنجیره #49 تا #59 ادغام شده است.
 - بازبینی runbook، handover، traceability و تناقض مستندات.
 - افزودن تست خودکار یا اصلاح کد در شاخه مستقل، فقط در صورت اثبات نقص از کد/تست.
 - بررسی CI و ثبت commit دقیق هر اجرا.

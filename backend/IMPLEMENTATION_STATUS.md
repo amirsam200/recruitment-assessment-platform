@@ -1,6 +1,6 @@
 # Okala MVP: Current Implementation Status
 
-**Current baseline:** `main` at `bbd77162d32067bdf5fe5cc41ca404a219f59b55` (PR #48 merged).
+**Current baseline:** `main` at `318f73c178cb982958d0ec37d983100eac32d9b7` (PRهای #49 تا #59 ادغام شده‌اند).
 
 This document separates implemented MVP behavior from acceptance evidence and production deployment readiness. The complete requirement-by-requirement matrix is [PRD_TRACEABILITY.md](docs/PRD_TRACEABILITY.md).
 
@@ -23,11 +23,12 @@ This document separates implemented MVP behavior from acceptance evidence and pr
 
 ## Current validation baseline
 
-- Main baseline for this PR: `bbd77162d32067bdf5fe5cc41ca404a219f59b55` (PR #48; includes PR #46 Investigator Agent and PR #48 retention/traceability).
-- Backend CI on this exact commit: successful, PR run `49118430000`.
-- Frontend CI on this exact commit: successful, PR run `49118429931`.
-- Storage hardening PR #49 and Storage Adapter PR #50 are stacked Draft PRs, not yet in main; their latest validated CI is recorded in `docs/TEST_EVIDENCE.md`.
-- S3 adapter and migration work is in stacked Draft PR #51; provider compatibility and current-head CI remain separate gates.
+- Current main baseline after PR #59: `318f73c178cb982958d0ec37d983100eac32d9b7`.
+- PRهای #49 تا #53 شامل Storage Hardening، Storage Adapter، S3-compatible، عملیات و پیکربندی مرجع Silo در main ادغام شده‌اند.
+- PRهای #54، #55، #57 و #58 مستندات تحویل، ممیزی PRD، بسته پذیرش و بازبینی ایستای کد را به‌روز کرده‌اند.
+- PR #56 اصلاح انقضای تلاش و فیلترهای HR/Dashboard را اضافه کرده؛ Backend CI run `49226940622` و Frontend CI run `49226940561` موفق بوده‌اند.
+- PR #59 پاک‌سازی ایمن Chunkهای ضبط COMPLETE را اضافه کرده؛ Backend CI run `49227856114` و Frontend CI run `49227856104` موفق بوده‌اند.
+- موفقیت CI جایگزین آزمون Provider واقعی، مرورگر، ضبط هم‌زمان واقعی یا عملیات Production نیست.
 - User-confirmed manual checks include identity matching, unsupported-browser message, skip, partial submission/scoring, 180-second Idle, cancellation/unpublish behavior, HR filters, inline recording playback, Excel download, and retention dry run.
 
 ## Scope and evidence caveats
@@ -58,10 +59,10 @@ The MVP is not yet certified for real organizational candidate data. Before prod
 3. Move process-local login throttling to a shared store before multiple workers/instances.
 4. Configure HTTPS, production secrets, exact allowed origins, secure cookies, database credentials and file permissions.
 5. Install and monitor the provided daily systemd retention timer; the repository includes service/timer templates and a runbook, but they are not active until installed and enabled in the target environment.
-6. Add expiry/stale-session scheduling and monitoring.
+6. Install and monitor the attempt-expiry and completed-recording-chunk-cleanup timers in the target environment; their service/timer files are templates, not active jobs.
 7. Configure disk/object-storage and S3 multipart temp-volume capacity alerts, operational logs and failure alerts.
 8. Run 20 concurrent attempts with real recording payloads on infrastructure similar to the target.
-9. Finalize the consent/privacy notice. Question/option images are exam-content assets and are explicitly retained by the approved NFR-09 policy.
+9. Finalize the consent/privacy notice. Question/option images are exam-content assets and are outside the 90-day candidate retention scope under the current product decision; written confirmation from Okala is still required.
 10. Decide whether a restricted read-only support role is required.
 
 ## Run locally
