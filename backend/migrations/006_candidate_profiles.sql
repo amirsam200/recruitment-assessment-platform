@@ -43,7 +43,7 @@ BEGIN
 END $$;
 
 ALTER TABLE candidates ALTER COLUMN profile_id SET NOT NULL;
-DO $
+DO $$
 BEGIN
     IF NOT EXISTS (
         SELECT 1 FROM pg_constraint
@@ -62,7 +62,7 @@ BEGIN
         ALTER TABLE candidates
             ADD CONSTRAINT uq_candidate_exam_profile UNIQUE (exam_id, profile_id);
     END IF;
-END $;
+END $$;
 
 CREATE INDEX IF NOT EXISTS ix_candidate_profiles_org_active
     ON candidate_profiles(organization_id, is_active);
