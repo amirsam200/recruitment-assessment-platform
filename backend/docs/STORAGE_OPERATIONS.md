@@ -146,7 +146,30 @@ After reviewing the preview, apply cleanup explicitly:
 
 The command deletes only eligible local temporary files or aborts only eligible incomplete multipart uploads. It never deletes final WebM files, stable sequence claims, question images, or option images.
 
-This command is not a daily scheduler. Production operations must run it under a controlled service identity with logs, monitoring, and failure alerts. The 24-hour threshold should be reviewed against actual upload/assembly durations before automation is enabled. A bucket lifecycle rule should independently abort incomplete multipart uploads after one day.
+The CLI is not itself a scheduler. Reference systemd service/timer units and an installation runbook are provided in backend/deploy/systemd and docs/RETENTION_RUNBOOK.md, but they are not automatically installed or enabled. Production must install them under a controlled service identity with centralized logs, monitoring, and failure alerts. Review the 24-hour threshold against actual upload/assembly durations before enabling automation. A bucket lifecycle rule should independently abort incomplete multipart uploads after one day.
+
+## Completed recording chunk cleanup
+
+A recording may be committed as COMPLETE before its resumable chunks are removed. If that post-commit cleanup fails, the client can retry completion after the row is already COMPLETE, and the request returns idempotently without reassembling or retrying chunk cleanup. The dedicated maintenance command repairs this storage-only residue.
+
+The command is dry-run by default:
+
+```powershell
+.\\.venv\\Scripts\\python.exe -m scripts.cleanup_completed_recording_chunks
+.\\.venv\\Scripts\\python.exe -m scripts.cleanup_completed_recording_chunks --batch-size 200
+```
+
+It scans COMPLETE recording rows in bounded database pages. It removes only chunks for a row that has a non-empty storage key and whose final object is confirmed to exist by the configured StorageBackend. It never removes the final WebM object and never touches chunks belonging to RECORDING, INCOMPLETE, or INTERRUPTED rows. A COMPLETE row with a missing final object is skipped and reported for investigation.
+
+After reviewing the preview, apply explicitly:
+
+```powershell
+.\\.venv\\Scripts\\python.exe -m scripts.cleanup_completed_recording_chunks --apply
+```
+
+The command verifies that chunk bytes are zero after cleanup. Any storage error or incomplete deletion fails the command rather than silently reporting success. A reference daily systemd timer is provided as `okala-completed-recording-chunk-cleanup.timer`; install and enable it only after confirming the service identity, storage permissions, and dry-run output. It should run on one designated scheduler host because it scans the shared database and uses the configured local or S3 storage adapter.
+
+This maintenance task is separate from candidate retention. It does not delete final recordings, candidate data, question images, or option images.
 
 ## Retention and deletion semantics
 
@@ -267,7 +290,7 @@ This is stronger than a fake-client-only test, but it does not certify every S3 
 
 ## Operational limitations
 
-- No daily retention scheduler is installed by this change.
+- Reference systemd timers for daily retention, stale-temp cleanup, and read-only storage audit are included, but they are not installed or enabled in the target environment by this change.
 - No bucket, provider account, IAM role, backup or restore workflow is configured by this change.
 - No disk/object capacity alerting is configured by this change.
 - The storage audit is a point-in-time consistency check; it does not prove backup recoverability or prevent concurrent writes during the audit.

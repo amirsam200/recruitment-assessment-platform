@@ -1,0 +1,12 @@
+[Unit]
+Description=Daily Okala completed-recording chunk cleanup schedule
+
+[Timer]
+OnCalendar=*-*-* 03:00:00
+Persistent=true
+RandomizedDelaySec=15m
+AccuracySec=5m
+Unit=okala-completed-recording-chunk-cleanup.service
+
+[Install]
+WantedBy=timers.target
