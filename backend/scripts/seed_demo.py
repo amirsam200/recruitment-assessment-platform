@@ -6,7 +6,7 @@ from sqlalchemy import select
 from app.config import get_settings
 from app.db import get_sessionmaker
 from app.enums import ExamStatus
-from app.models import Candidate, CandidateLink, Exam, HRUser, Option, Question
+from app.models import Candidate, CandidateProfile, CandidateLink, Exam, HRUser, Option, Question
 from app.security import generate_token, hash_token
 
 
@@ -53,12 +53,23 @@ async def main():
             await db.flush()
             q.correct_option_id = created[correct_idx].id
 
-        candidate = Candidate(
-            exam_id=exam.id,
+        profile = CandidateProfile(
+            organization_id=admin.organization_id,
+            created_by=admin.id,
             first_name="Demo",
             last_name="Candidate",
             email="demo.candidate@example.com",
             phone="09120000000",
+        )
+        db.add(profile)
+        await db.flush()
+        candidate = Candidate(
+            exam_id=exam.id,
+            profile_id=profile.id,
+            first_name=profile.first_name,
+            last_name=profile.last_name,
+            email=profile.email,
+            phone=profile.phone,
         )
         db.add(candidate)
         exam.status = ExamStatus.PUBLISHED
