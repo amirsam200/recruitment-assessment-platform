@@ -43,9 +43,26 @@ BEGIN
 END $$;
 
 ALTER TABLE candidates ALTER COLUMN profile_id SET NOT NULL;
-ALTER TABLE candidates
-    ADD CONSTRAINT fk_candidates_profile
-    FOREIGN KEY (profile_id) REFERENCES candidate_profiles(id) ON DELETE RESTRICT;
+DO $
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'fk_candidates_profile'
+          AND conrelid = 'candidates'::regclass
+    ) THEN
+        ALTER TABLE candidates
+            ADD CONSTRAINT fk_candidates_profile
+            FOREIGN KEY (profile_id) REFERENCES candidate_profiles(id) ON DELETE RESTRICT;
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'uq_candidate_exam_profile'
+          AND conrelid = 'candidates'::regclass
+    ) THEN
+        ALTER TABLE candidates
+            ADD CONSTRAINT uq_candidate_exam_profile UNIQUE (exam_id, profile_id);
+    END IF;
+END $;
 
 CREATE INDEX IF NOT EXISTS ix_candidate_profiles_org_active
     ON candidate_profiles(organization_id, is_active);
@@ -57,5 +74,3 @@ CREATE INDEX IF NOT EXISTS ix_candidate_profiles_org_name
     ON candidate_profiles(organization_id, last_name, first_name);
 CREATE INDEX IF NOT EXISTS ix_candidates_profile ON candidates(profile_id);
 
-ALTER TABLE candidates
-    ADD CONSTRAINT uq_candidate_exam_profile UNIQUE (exam_id, profile_id);
