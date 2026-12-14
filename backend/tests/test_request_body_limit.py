@@ -1,7 +1,7 @@
 import asyncio
 import json
 
-from app.request_limits import RequestBodyLimitMiddleware
+from app.request_limits import REPLAY_CHUNK_BYTES, RequestBodyLimitMiddleware
 
 
 def make_scope(method="POST", headers=None):
@@ -83,19 +83,20 @@ def test_streamed_body_without_content_length_is_rejected_at_limit():
     asyncio.run(scenario())
 
 
-def test_body_within_limit_is_replayed_without_copying_or_merging_chunks():
+def test_body_within_limit_is_replayed_in_bounded_chunks():
     async def scenario():
-        chunks = iter(
+        original = b"0123456789" * 10000
+        incoming = iter(
             [
-                {"type": "http.request", "body": b"12", "more_body": True},
-                {"type": "http.request", "body": b"34", "more_body": False},
+                {"type": "http.request", "body": original[:17000], "more_body": True},
+                {"type": "http.request", "body": original[17000:], "more_body": False},
             ]
         )
         received = []
         sent = []
 
         async def receive():
-            return next(chunks)
+            return next(incoming)
 
         async def send(message):
             sent.append(message)
@@ -109,14 +110,68 @@ def test_body_within_limit_is_replayed_without_copying_or_merging_chunks():
             await send({"type": "http.response.start", "status": 200, "headers": []})
             await send({"type": "http.response.body", "body": b"ok"})
 
-        middleware = RequestBodyLimitMiddleware(app, max_body_size=4)
+        middleware = RequestBodyLimitMiddleware(app, max_body_size=len(original))
         await middleware(make_scope(), receive, send)
 
-        assert received == [
-            {"type": "http.request", "body": b"12", "more_body": True},
-            {"type": "http.request", "body": b"34", "more_body": False},
-        ]
+        assert b"".join(message["body"] for message in received) == original
+        assert all(len(message["body"]) <= REPLAY_CHUNK_BYTES for message in received)
+        assert received[-1]["more_body"] is False
         assert sent[0]["status"] == 200
+
+    asyncio.run(scenario())
+
+
+def test_large_body_spills_to_temporary_file(monkeypatch):
+    import app.request_limits as request_limits
+
+    async def scenario():
+        original = b"x" * (2 * 1024 * 1024)
+        incoming = iter(
+            [
+                {"type": "http.request", "body": original[:512 * 1024], "more_body": True},
+                {"type": "http.request", "body": original[512 * 1024:], "more_body": False},
+            ]
+        )
+        sent = []
+        received_size = 0
+        created_files = []
+        real_factory = request_limits.tempfile.SpooledTemporaryFile
+
+        def tracked_factory(*args, **kwargs):
+            spool = real_factory(*args, **kwargs)
+            created_files.append(spool)
+            return spool
+
+        monkeypatch.setattr(request_limits.tempfile, "SpooledTemporaryFile", tracked_factory)
+
+        async def receive():
+            return next(incoming)
+
+        async def send(message):
+            sent.append(message)
+
+        async def app(scope, receive, send):
+            nonlocal received_size
+            while True:
+                message = await receive()
+                received_size += len(message.get("body", b""))
+                if not message.get("more_body", False):
+                    break
+            await send({"type": "http.response.start", "status": 200, "headers": []})
+            await send({"type": "http.response.body", "body": b"ok"})
+
+        middleware = RequestBodyLimitMiddleware(
+            app,
+            max_body_size=len(original),
+            spool_memory_size=64 * 1024,
+        )
+        await middleware(make_scope(), receive, send)
+
+        assert received_size == len(original)
+        assert len(created_files) == 1
+        assert created_files[0]._rolled is True
+        assert sent[0]["status"] == 200
+        assert created_files[0].closed
 
     asyncio.run(scenario())
 
