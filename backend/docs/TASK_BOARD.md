@@ -126,3 +126,42 @@ Status: **implemented for local MVP integration**.
 - [ ] PostgreSQL integration test
 - [ ] 20-concurrent-attempt load test
 - [ ] Frontend integration
+
+
+
+## Current product board (authoritative refresh: 2026-12-14)
+
+The original short-term MVP task list above is a historical planning snapshot, not the current backlog. The current main baseline is `fcf5bfde20f0749f37141c0d885c1a079357ab36`.
+
+### Five requested product ideas: implementation complete
+
+- [x] Operations panel and organization-scoped HR accounts (PR #64).
+- [x] Question bank: backend and HR UI / exam transfer (PRs #65/#66).
+- [x] Candidate bank: backend and HR UI (PRs #67/#68; integrated through #73).
+- [x] Hierarchical HR sidebar (PR #70; integrated through #73).
+- [x] Dark Mode (PR #70; integrated through #73).
+
+### Additional merged capabilities and refinements
+
+- [x] Content-blind Technical Support role/panel (PR #71).
+- [x] CircleCI backend/frontend quality gate (PR #72).
+- [x] Candidate-bank integration and snapshot/invitation guidance (PRs #73/#75).
+- [x] Preserve question option images when editing (PR #74).
+- [x] Hierarchical question categories (PR #76).
+- [x] Question-bank usage history (PR #77).
+
+### Product-focused next work (not yet authorized as feature commitments)
+
+- [ ] Review the current HR, candidate-bank and question-bank flows against user value; open feature work only for a demonstrated workflow problem.
+- [ ] Review exam-taking UX and the end-to-end candidate experience; prioritize friction that blocks or confuses candidates.
+- [ ] Review deterministic reports and Investigator evidence presentation; preserve backend-calculated facts and human decision authority.
+- [ ] Browser acceptance of the five ideas and their key flows when local access returns; record evidence in the existing acceptance pack rather than claiming pass from CI.
+
+### Deferred, not part of current product sprint
+
+- [ ] Provider deployment/selection, storage migration and production hosting decisions.
+- [ ] Production monitoring, alerting, backup/restore drills and retention scheduler activation.
+- [ ] Production-scale real-recording load tests and multi-instance operational hardening.
+- [ ] Legal/privacy and customer policy decisions owned by Okala.
+
+Do not treat the deferred list as active product feature work. Do not erase the historical task list above; this section is the current authoritative board.
