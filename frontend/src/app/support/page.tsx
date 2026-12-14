@@ -30,6 +30,22 @@ function statusClass(value: string) {
 export default function TechnicalSupportPage() {
   const router = useRouter();
   const [user, setUser] = useState<OperationsAdmin | null>(null);
+  const [theme, setTheme] = useState<"light" | "dark">("light");
+  const [themeReady, setThemeReady] = useState(false);
+
+  useEffect(() => {
+    const saved = window.localStorage.getItem("okala-hr-theme");
+    const initial = saved === "dark" ? "dark" : "light";
+    setTheme(initial);
+    document.documentElement.dataset.theme = initial;
+    setThemeReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (!themeReady) return;
+    document.documentElement.dataset.theme = theme;
+    window.localStorage.setItem("okala-hr-theme", theme);
+  }, [theme, themeReady]);
   const [health, setHealth] = useState<SupportHealth | null>(null);
   const [events, setEvents] = useState<SupportEvent[]>([]);
   const [loading, setLoading] = useState(true);
@@ -99,7 +115,7 @@ export default function TechnicalSupportPage() {
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <button className="btn secondary" onClick={() => void refresh()} disabled={refreshing}>{refreshing ? "در حال به‌روزرسانی..." : "به‌روزرسانی"}</button>
-            <button className="btn secondary" onClick={logout}>خروج</button>
+            <button type="button" className="btn secondary hr-theme-toggle" onClick={() => setTheme(current => current === "light" ? "dark" : "light")} aria-label={theme === "light" ? "فعال‌سازی حالت تاریک" : "فعال‌سازی حالت روشن"} aria-pressed={theme === "dark"}><span aria-hidden="true">{theme === "light" ? "☾" : "☀"}</span><span>{theme === "light" ? "حالت تاریک" : "حالت روشن"}</span></button><button className="btn secondary" onClick={logout}>خروج</button>
           </div>
         </header>
 
