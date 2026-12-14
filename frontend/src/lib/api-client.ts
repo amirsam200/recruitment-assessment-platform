@@ -104,6 +104,7 @@ const API_ERROR_MESSAGES: Record<string, string> = {
   INVALID_QUESTION_SCORE: "بارم سؤال معتبر نیست.",
   CANDIDATE_NOT_FOUND: "داوطلب موردنظر پیدا نشد.",
   CANDIDATE_PROFILE_NOT_FOUND: "پروفایل داوطلب موردنظر پیدا نشد.",
+  CANDIDATE_PROFILE_ANONYMIZED: "دوره نگهداری این پروفایل به پایان رسیده و اطلاعات آن قابل بازیابی نیست.",
   CANDIDATE_PROFILE_INACTIVE: "پروفایل غیرفعال است و نمی‌توان آن را به آزمون اضافه کرد.",
   CANDIDATE_ALREADY_IN_EXAM: "این داوطلب قبلاً به آزمون اضافه شده است.",
   CANDIDATE_CONTACT_REQUIRED: "حداقل یک راه ارتباطی، ایمیل یا شماره تلفن، باید ثبت شده باشد.",
