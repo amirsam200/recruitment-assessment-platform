@@ -75,14 +75,20 @@ python scripts/seed_demo.py
 - Backend مرجع وضعیت آزمون و تلاش، deadline، ثبت پاسخ، ترتیب سؤال، نمره‌دهی، دسترسی HR، رخدادها و متادیتای ضبط است.
 - شمارش‌گر مرورگر و امتیاز محاسبه‌شده در JavaScript مرجع تصمیم‌گیری نیستند.
 
+## Storage adapter
+
+- قرارداد `StorageBackend` و Adapter فعلی `LocalFilesystemStorage` در `app/services/storage.py` قرار دارند.
+- جریان Candidate، پخش HR، آپلود/تحویل تصویر و حذف Retention از طریق Adapter فایل‌ها را مدیریت می‌کنند.
+- در این نسخه فقط Local Filesystem فعال است؛ اضافه‌کردن Object Storage نیازمند Adapter مستقل و تست سازگاری آن است.
+
 ## Image upload
 
 - endpoint: `POST /api/v1/hr/images`
 - `multipart/form-data` با فیلد `file`
 - JPEG، PNG و WebP معتبر، حداکثر ۵ مگابایت
-- ذخیره در مسیر مطلق و canonical `IMAGE_UPLOAD_DIR` و ارائه از مسیر `/uploads/{filename}`
+- ذخیره در مسیر مطلق و canonical `IMAGE_UPLOAD_DIR` و ارائه از مسیر `GET /uploads/{filename}`
 - در Production، هر دو مسیر `RECORDINGS_DIR` و `IMAGE_UPLOAD_DIR` باید صریحاً به‌صورت مطلق تنظیم شوند.
-- فقط HR احرازشده اجازه آپلود دارد.
+- فقط HR احرازشده اجازه آپلود دارد؛ دریافت تصویر مانند رفتار قبلی StaticFiles با داشتن URL عمومی است.
 
 ## Recording
 

@@ -1,13 +1,11 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Response, status
-from fastapi.responses import FileResponse
-from pathlib import Path
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from ...config import get_settings
+from ...services.storage import get_storage
 from ...db import get_db
 from ...dependencies import get_current_hr
 from ...enums import AttemptStatus, ExamStatus, HRDecisionValue, RecordingStatus
@@ -217,11 +215,10 @@ async def recording_file(recording_id: UUID, user: HRUser = Depends(get_current_
         raise api_error("RECORDING_NOT_FOUND", "Recording not found.", status.HTTP_404_NOT_FOUND)
     if not recording.storage_key:
         raise api_error("RECORDING_INCOMPLETE", "No playable recording is available.", status.HTTP_404_NOT_FOUND)
-    path = (Path(get_settings().RECORDINGS_DIR) / recording.storage_key).resolve()
-    root = Path(get_settings().RECORDINGS_DIR).resolve()
-    if root not in path.parents or not path.is_file():
+    try:
+        return get_storage().recording_response(recording.storage_key)
+    except (FileNotFoundError, ValueError):
         raise api_error("RECORDING_NOT_FOUND", "Recording file not found.", status.HTTP_404_NOT_FOUND)
-    return FileResponse(path, media_type="video/webm", content_disposition_type="inline")
 
 
 @router.get("/reports/excel")

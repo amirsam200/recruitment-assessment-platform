@@ -427,12 +427,12 @@ def test_postgres_dd14_retention_dry_run_and_apply_preserve_score_and_hr_decisio
             chunk_dir = storage_root / ".recording-chunks" / str(recording_id)
             chunk_dir.mkdir(parents=True)
             (chunk_dir / "0000000000-chunk.part").write_bytes(b"chunk")
+            from app.services.storage import LocalFilesystemStorage
+
             monkeypatch.setattr(
-                retention, "get_settings",
-                lambda: type("Settings", (), {
-                    "RECORDINGS_DIR": str(storage_root),
-                    "IMAGE_UPLOAD_DIR": str(image_root),
-                })(),
+                retention,
+                "get_storage",
+                lambda: LocalFilesystemStorage(storage_root, image_root),
             )
 
             async with session_factory() as db:

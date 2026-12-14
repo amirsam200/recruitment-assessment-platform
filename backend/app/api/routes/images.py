@@ -1,12 +1,11 @@
 from io import BytesIO
-from pathlib import Path
 from uuid import uuid4
 import warnings
 
 from fastapi import APIRouter, Depends, File, UploadFile, status
 from PIL import Image, UnidentifiedImageError
 
-from ...config import get_settings, resolve_storage_dir
+from ...services.storage import get_storage
 from ...dependencies import get_current_hr
 from ...errors import api_error
 from ...models import HRUser
@@ -70,13 +69,8 @@ async def upload_image(
             status.HTTP_400_BAD_REQUEST,
         )
 
-    settings = get_settings()
-    upload_dir = resolve_storage_dir(settings.IMAGE_UPLOAD_DIR)
-    upload_dir.mkdir(parents=True, exist_ok=True)
-
     filename = f"{uuid4().hex}{extension}"
-    destination = upload_dir / filename
-    destination.write_bytes(content)
+    get_storage().save_image(filename, content)
 
     return {
         "filename": filename,

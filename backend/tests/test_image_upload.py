@@ -6,8 +6,10 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from app.api.routes import images as images_route
+from app.api.routes import uploads as uploads_route
 from app.dependencies import get_current_hr
 from app.main import app
+from app.services.storage import LocalFilesystemStorage
 
 
 def make_image(format_name: str) -> bytes:
@@ -19,11 +21,9 @@ def make_image(format_name: str) -> bytes:
 @pytest.fixture
 def image_client(tmp_path, monkeypatch):
     upload_dir = tmp_path / "uploads"
-    monkeypatch.setattr(
-        images_route,
-        "get_settings",
-        lambda: SimpleNamespace(IMAGE_UPLOAD_DIR=str(upload_dir)),
-    )
+    storage = LocalFilesystemStorage(tmp_path / "recordings", upload_dir)
+    monkeypatch.setattr(images_route, "get_storage", lambda: storage)
+    monkeypatch.setattr(uploads_route, "get_storage", lambda: storage)
     previous_overrides = app.dependency_overrides.copy()
     app.dependency_overrides[get_current_hr] = lambda: SimpleNamespace(id="hr-test")
     # Do not use TestClient as a context manager: that starts the application
@@ -63,6 +63,9 @@ def test_upload_accepts_valid_supported_images(
     assert data["filename"].endswith(extension)
     assert data["image_url"] == f"/uploads/{data['filename']}"
     assert (tmp_path / "uploads" / data["filename"]).read_bytes() == content
+    image_response = image_client.get(data["image_url"])
+    assert image_response.status_code == 200
+    assert image_response.content == content
 
 
 @pytest.mark.parametrize(
@@ -99,11 +102,8 @@ def test_upload_rejects_empty_oversized_and_forged_images(
 
 
 def test_upload_requires_hr_session(tmp_path, monkeypatch):
-    monkeypatch.setattr(
-        images_route,
-        "get_settings",
-        lambda: SimpleNamespace(IMAGE_UPLOAD_DIR=str(tmp_path / "uploads")),
-    )
+    storage = LocalFilesystemStorage(tmp_path / "recordings", tmp_path / "uploads")
+    monkeypatch.setattr(images_route, "get_storage", lambda: storage)
     previous_overrides = app.dependency_overrides.copy()
     app.dependency_overrides.pop(get_current_hr, None)
     unauthenticated_client = TestClient(

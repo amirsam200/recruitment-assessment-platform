@@ -97,12 +97,15 @@ API با پیشوند `/api/v1` ارائه می‌شود. قرارداد endpoin
 
 - ضبط دوربین و صفحه به‌صورت Recordingهای مجزا و segmentهای شماره‌گذاری‌شده نگهداری می‌شوند.
 - وضعیت هر segment صریح است: `RECORDING`، `COMPLETE`، `INCOMPLETE` یا `INTERRUPTED`.
-- فایل‌های ضبط در مسیر محلی `RECORDINGS_DIR` قرار می‌گیرند و پخش HR از endpoint احرازشده انجام می‌شود.
+- فایل‌های ضبط و تصویر از طریق قرارداد `StorageBackend` در `app/services/storage.py` مدیریت می‌شوند. Adapter فعلی `LocalFilesystemStorage` است و رفتار محلی MVP را حفظ می‌کند.
+- عملیات Chunk، اندازه‌گیری سهمیه، مونتاژ فایل نهایی، پخش ضبط، حذف Retention، ذخیره تصویر و تحویل تصویر از مسیر Adapter عبور می‌کنند؛ منطق Candidate، HR و Retention دیگر مستقیماً عملیات فایل‌سیستم را اجرا نمی‌کند.
 - تصویر سؤال و گزینه از مسیر `POST /api/v1/hr/images` بارگذاری می‌شود؛ JPEG، PNG و WebP معتبر تا ۵ مگابایت پذیرفته می‌شوند. WebP فراتر از PNG/JPEG baseline سند است و به‌عنوان قابلیت اضافه حفظ شده است.
+- تصویر از `GET /uploads/{filename}` با همان URL قبلی تحویل می‌شود؛ Local Adapter از `FileResponse` استفاده می‌کند. قرارداد Adapter اجازه می‌دهد در آینده Object Storage از URL امضاشده استفاده کند.
+- Storage Audit فعلی همچنان ابزار محلی است و مسیرهای فایل‌سیستم را بررسی می‌کند. ممیزی Object Storage در مرحله بعد پیاده‌سازی می‌شود.
 - هر دو مسیر ضبط و تصویر با `resolve_storage_dir` نسبت به پوشه Backend resolve می‌شوند و مستقل از Current Working Directory هستند. در Production باید صریحاً مقدار مطلق داشته باشند.
 - ابزار `scripts.storage_audit` به‌صورت read-only ضبط‌ها، Chunkها، فایل‌های موقت و تصاویر سؤال/گزینه را با رکوردهای دیتابیس تطبیق می‌دهد. فایل‌های موقت شناخته‌شده قدیمی‌تر از ۲۴ ساعت نیز گزارش می‌شوند.
 - ابزار `scripts.cleanup_recording_temp_files` فقط با `--apply` فایل‌های موقت شناخته‌شده قدیمی‌تر از ۲۴ ساعت را حذف می‌کند؛ Dry Run پیش‌فرض است و فایل‌های نهایی، Claimهای پایدار و تصاویر را حذف نمی‌کند.
-- ذخیره‌سازی فعلی همچنان Local Filesystem است. این تغییرات مسیرها و ابزارهای یکپارچگی را سخت‌سازی می‌کنند، اما Object Storage، shared volume، backup/restore یا کنترل دسترسی خصوصی تصاویر را فراهم نمی‌کنند.
+- ذخیره‌سازی فعلی همچنان Local Filesystem است. این تغییرات هنوز Object Storage، shared volume، backup/restore یا کنترل دسترسی خصوصی تصاویر را فراهم نمی‌کنند.
 
 ### قرارداد مسیر ذخیره‌سازی فایل
 

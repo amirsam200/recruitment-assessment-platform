@@ -3,13 +3,12 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import secrets
-import shutil
 
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..config import get_settings
 from ..models import Answer, Attempt, AttemptQuestion, Candidate, CandidateLink, Event, Exam, Recording
+from .storage import LocalFilesystemStorage, get_storage
 
 
 RETENTION_DAYS = 90
@@ -38,22 +37,8 @@ def recording_file_path(storage_root: Path, storage_key: str | None) -> Path | N
 
 
 def delete_recording_artifacts(storage_root: Path, recording: Recording) -> int:
-    """Delete one recording and its resumable chunks; return actual files removed."""
-    deleted_files = 0
-    path = recording_file_path(storage_root, recording.storage_key)
-    if path is not None and path.is_file():
-        path.unlink()
-        deleted_files += 1
-
-    root = storage_root.resolve()
-    chunk_dir = (root / ".recording-chunks" / str(recording.id)).resolve()
-    chunk_root = (root / ".recording-chunks").resolve()
-    if root not in chunk_root.parents or chunk_root not in chunk_dir.parents:
-        raise ValueError("Recording chunk path escapes the configured storage root")
-    if chunk_dir.exists():
-        deleted_files += sum(1 for item in chunk_dir.rglob("*") if item.is_file())
-        shutil.rmtree(chunk_dir)
-    return deleted_files
+    """Compatibility wrapper for local retention tests and maintenance scripts."""
+    return LocalFilesystemStorage(storage_root, storage_root).delete_recording_artifacts(recording)
 
 
 async def cleanup_expired_data(
@@ -91,7 +76,7 @@ async def cleanup_expired_data(
         "deleted_files": 0,
         "anonymized_candidates": 0,
     }
-    storage_root = Path(get_settings().RECORDINGS_DIR)
+    storage = get_storage()
 
     for exam_id in exam_ids:
         attempts = list((await db.scalars(
@@ -135,7 +120,7 @@ async def cleanup_expired_data(
             continue
 
         for recording in recordings:
-            removed = delete_recording_artifacts(storage_root, recording)
+            removed = storage.delete_recording_artifacts(recording)
             totals["deleted_files"] = int(totals["deleted_files"]) + removed
 
         if attempt_ids:

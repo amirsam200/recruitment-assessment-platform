@@ -83,7 +83,7 @@ The current implementation is still filesystem-specific. This PR hardens local s
 
 ## Image access
 
-Images are currently served from the `/uploads` static mount. Filenames are random UUID-based names, but possession of a URL is sufficient to retrieve the image. Treat these URLs as accessible to anyone who obtains them. If exam content must be private, replace the static mount with an authenticated/authorized image endpoint or short-lived signed URLs before production use.
+Images are currently served through `GET /uploads/{filename}` using the configured storage adapter. The current LocalFilesystemStorage adapter returns a local file response; a future object-store adapter can return a short-lived signed redirect without changing the image URL contract. Filenames are random UUID-based names, but possession of a URL is sufficient to retrieve the image. Treat these URLs as accessible to anyone who obtains them. Private access still requires an authorization policy and must be implemented before storing confidential exam content.
 
 ## Operational limitations
 

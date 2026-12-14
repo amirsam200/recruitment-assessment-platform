@@ -50,7 +50,7 @@ HR users can upload question and option images using `multipart/form-data` with 
 - The endpoint requires an authenticated HR session.
 - The response includes `filename` and `image_url`.
 - The returned `image_url` can be used in question and option create/update requests.
-- Uploaded images are served from `/uploads/{filename}` for display in the candidate interface.
+- Uploaded images are served from `GET /uploads/{filename}` for display in the candidate interface. The route delegates file delivery to the configured StorageBackend adapter; URLs remain unchanged.
 
 ## Candidates / Links
 
