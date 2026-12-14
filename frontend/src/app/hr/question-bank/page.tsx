@@ -417,7 +417,7 @@ export default function QuestionBankPage() {
                     <input id={"bank-option-" + index} value={option} onChange={e => updateOption(index, e.target.value)} required />
                     {optionImageUrls[index] && !optionImageFiles[index] && (
                       <div className="stack" style={{ gap: 6, marginTop: 8 }}>
-                        <img src={getImageUrl(optionImageUrls[index])} alt={"تصویر فعلی گزینه " + (index + 1)} style={{ maxWidth: 180, maxHeight: 120, objectFit: "contain", borderRadius: 8 }} />
+                        <img src={getImageUrl(optionImageUrls[index]) ?? undefined} alt={"تصویر فعلی گزینه " + (index + 1)} style={{ maxWidth: 180, maxHeight: 120, objectFit: "contain", borderRadius: 8 }} />
                         <small className="muted">تصویر فعلی گزینه حفظ می‌شود، مگر اینکه آن را حذف یا جایگزین کنید.</small>
                       </div>
                     )}
