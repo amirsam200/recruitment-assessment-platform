@@ -245,19 +245,43 @@ class QuestionBankOption(Base):
     question: Mapped["QuestionBankItem"] = relationship(back_populates="options")
 
 
+class CandidateProfile(TimestampMixin, Base):
+    __tablename__ = "candidate_profiles"
+    __table_args__ = (
+        Index("ix_candidate_profiles_org_active", "organization_id", "is_active"),
+        Index("ix_candidate_profiles_org_email", "organization_id", "email"),
+        Index("ix_candidate_profiles_org_phone", "organization_id", "phone"),
+        Index("ix_candidate_profiles_org_name", "organization_id", "last_name", "first_name"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID] = mapped_column(ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=False)
+    created_by: Mapped[UUID] = mapped_column(ForeignKey("hr_users.id"), nullable=False)
+    first_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    last_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    email: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    phone: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+    exam_candidates: Mapped[list["Candidate"]] = relationship(back_populates="profile")
+
+
 class Candidate(TimestampMixin, Base):
     __tablename__ = "candidates"
     __table_args__ = (
         Index("ix_candidates_exam", "exam_id"),
+        Index("ix_candidates_profile", "profile_id"),
     )
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
     exam_id: Mapped[UUID] = mapped_column(ForeignKey("exams.id", ondelete="CASCADE"), nullable=False)
+    profile_id: Mapped[UUID] = mapped_column(ForeignKey("candidate_profiles.id", ondelete="RESTRICT"), nullable=False)
     first_name: Mapped[str] = mapped_column(String(100), nullable=False)
     last_name: Mapped[str] = mapped_column(String(100), nullable=False)
     email: Mapped[str | None] = mapped_column(String(320), nullable=True)
     phone: Mapped[str | None] = mapped_column(String(30), nullable=True)
 
+    profile: Mapped["CandidateProfile"] = relationship(back_populates="exam_candidates")
     exam: Mapped["Exam"] = relationship(back_populates="candidates")
     link: Mapped["CandidateLink | None"] = relationship(back_populates="candidate", uselist=False)
     attempts: Mapped[list["Attempt"]] = relationship(back_populates="candidate")
