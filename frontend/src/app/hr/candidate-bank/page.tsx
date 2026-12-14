@@ -21,6 +21,7 @@ export default function CandidateBankPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [selectedExamId, setSelectedExamId] = useState("");
   const [message, setMessage] = useState("");
+  const [addedExamId, setAddedExamId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const requestSequence = useRef(0);
 
@@ -62,7 +63,7 @@ export default function CandidateBankPage() {
   }
 
   async function submitProfile(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setSaving(true); setError(""); setMessage("");
+    event.preventDefault(); setSaving(true); setError(""); setMessage(""); setAddedExamId(null);
     try {
       const payload = {
         first_name: form.first_name.trim(),
@@ -86,7 +87,7 @@ export default function CandidateBankPage() {
   }
 
   async function toggleActive(profile: CandidateProfile) {
-    setSaving(true); setError(""); setMessage("");
+    setSaving(true); setError(""); setMessage(""); setAddedExamId(null);
     try {
       await api.updateCandidateProfile(profile.id, { is_active: !profile.is_active });
       setMessage(profile.is_active ? "پروفایل غیرفعال شد." : "پروفایل دوباره فعال شد.");
@@ -100,10 +101,11 @@ export default function CandidateBankPage() {
 
   async function addToExam(profile: CandidateProfile) {
     if (!selectedExamId) { setError("ابتدا آزمون مقصد را انتخاب کنید."); return; }
-    setSaving(true); setError(""); setMessage("");
+    setSaving(true); setError(""); setMessage(""); setAddedExamId(null);
     try {
       await api.addCandidateProfileToExam(selectedExamId, profile.id);
-      setMessage(profile.first_name + " " + profile.last_name + " به آزمون اضافه شد. برای ساخت لینک دعوت، وارد مدیریت داوطلبان همان آزمون شوید.");
+      setMessage(profile.first_name + " " + profile.last_name + " به آزمون اضافه شد.");
+      setAddedExamId(selectedExamId);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) { router.replace("/login"); return; }
       setError(err instanceof ApiError ? err.message : "افزودن داوطلب به آزمون ناموفق بود.");
@@ -122,7 +124,18 @@ export default function CandidateBankPage() {
           <p className="subtitle">پروفایل هر فرد را یک‌بار ثبت کنید و در آزمون‌های مختلف سازمان به کار ببرید.</p>
         </div>
         {error && <div className="error" role="alert">{error}</div>}
-        {message && <div className="badge candidate-bank-success" role="status">{message}</div>}
+        {message && (
+          <div className="stack" role="status" style={{ gap: 8 }}>
+            <div className="badge candidate-bank-success">{message}</div>
+            {addedExamId && (
+              <div>
+                <button className="btn secondary" type="button" onClick={() => router.push(`/hr/exams/${addedExamId}/candidates`)}>
+                  رفتن به مدیریت داوطلبان و ساخت لینک دعوت
+                </button>
+              </div>
+            )}
+          </div>
+        )}
         <form className="stack" onSubmit={submitProfile}>
           <div className="section-heading">
             <h2 className="title" style={{ fontSize: 18 }}>{editingId ? "ویرایش پروفایل" : "ثبت داوطلب جدید"}</h2>
@@ -135,6 +148,7 @@ export default function CandidateBankPage() {
             <div className="field"><label htmlFor="candidate-phone">شماره تلفن</label><input id="candidate-phone" type="tel" value={form.phone ?? ""} onChange={e => setForm(current => ({ ...current, phone: e.target.value }))} maxLength={30} /></div>
           </div>
           <p className="muted">ثبت ایمیل یا شماره تلفن الزامی است. اطلاعات پروفایل در سطح سازمان نگهداری می‌شود.</p>
+          <p className="muted">هنگام افزودن داوطلب به آزمون، اطلاعات فعلی پروفایل به‌عنوان نسخه مستقل در همان آزمون ثبت می‌شود. ویرایش بعدی پروفایل بانک، اطلاعات داوطلب در آزمون‌های قبلی را تغییر نمی‌دهد.</p>
           <div><button className="btn primary" type="submit" disabled={saving}>{saving ? "در حال ذخیره..." : editingId ? "ذخیره تغییرات" : "افزودن به بانک داوطلبان"}</button></div>
         </form>
       </section>
