@@ -392,6 +392,8 @@ class CandidateProfileUpdate(BaseModel):
                 if value is None or not value.strip():
                     raise ValueError(f"{field} cannot be blank")
                 setattr(self, field, value.strip())
+        if "is_active" in self.model_fields_set and self.is_active is None:
+            raise ValueError("is_active cannot be null")
         return self
 
 
@@ -402,6 +404,7 @@ class CandidateProfileOut(APIModel):
     email: EmailStr | None
     phone: str | None
     is_active: bool
+    anonymized_at: datetime | None
     created_at: datetime
     updated_at: datetime
 
