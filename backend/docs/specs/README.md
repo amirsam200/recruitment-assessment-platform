@@ -19,3 +19,17 @@
 
 ## وضعیت‌ها
 `Draft` → `Approved` → `In Progress` → `Done`
+
+
+## آرشیو Specهای پیاده‌سازی
+
+Specهای 02 تا 07 از شاخه‌ی قدیمی `feat/backend-mvp-finish` به‌عنوان سوابق تصمیم و معیارهای پذیرش حفظ شده‌اند. ابتدای هر فایل یادداشت آرشیوی دارد؛ وضعیت Done و شواهد تست آن‌ها تاریخی است و وضعیت فعلی main/Production را اثبات نمی‌کند. برای وضعیت جاری به این اسناد رجوع کنید:
+
+- `../PRD_TRACEABILITY.md`
+- `../TEST_EVIDENCE.md`
+- `../RELEASE_READINESS_AUDIT_FA.md`
+- `../DEFERRED_VALIDATION_REGISTER_FA.md`
+
+Migrationهای قدیمی `002_add_attempt_paused_at.sql` و `003_attempt_session.sql` عمداً منتقل نشده‌اند؛ فیلدهای Pause و Session در Migration تجمیعی فعلی `backend/migrations/003_add_attempt_pause_and_session_fields.sql` پوشش داده شده‌اند. از اجرای Migrationهای قدیمی خودداری کنید.
+
+ممیزی شاخه‌ها و وضعیت مخزن در تاریخ ۱۱ دسامبر ۲۰۲۶ نیز در `../archive/PROJECT_STATUS_AND_PORTING_MATRIX_2026-12-11.md` به‌صورت تاریخی نگهداری شده است.
