@@ -1,7 +1,7 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, status
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -18,6 +18,7 @@ from ...models import (
     QuestionBankItem,
     QuestionBankOption,
     QuestionCategory,
+    Exam,
 )
 from ...schemas import (
     QuestionBankItemCreate,
@@ -28,6 +29,7 @@ from ...schemas import (
     QuestionCategoryCreate,
     QuestionCategoryOut,
     QuestionHRView,
+    QuestionBankUsageOut,
 )
 from .exams import get_owned_exam
 
@@ -145,6 +147,36 @@ async def list_question_bank(
         .offset(offset)
     )
     return list(result.all())
+
+
+@router.get(
+    "/question-bank/{item_id}/usage",
+    response_model=list[QuestionBankUsageOut],
+)
+async def get_question_bank_item_usage(
+    item_id: UUID,
+    user: HRUser = Depends(get_current_hr),
+    db: AsyncSession = Depends(get_db),
+):
+    # Confirm ownership even when the item has never been used in an exam.
+    await _load_bank_item(db, item_id, user.organization_id)
+    result = await db.execute(
+        select(
+            Exam.id.label("exam_id"),
+            Exam.title.label("exam_title"),
+            Exam.status.label("exam_status"),
+            func.min(Question.created_at).label("first_added_at"),
+            func.count(Question.id).label("question_count"),
+        )
+        .join(Question, Question.exam_id == Exam.id)
+        .where(
+            Question.bank_item_id == item_id,
+            Exam.organization_id == user.organization_id,
+        )
+        .group_by(Exam.id, Exam.title, Exam.status)
+        .order_by(func.min(Question.created_at).desc(), Exam.title)
+    )
+    return [dict(row._mapping) for row in result.all()]
 
 
 @router.post(

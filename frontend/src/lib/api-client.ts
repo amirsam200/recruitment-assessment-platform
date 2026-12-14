@@ -51,6 +51,7 @@ import type {
   QuestionBankItemUpdate,
   QuestionCategory,
   QuestionCategoryCreate,
+  QuestionBankUsage,
 } from "@/types/question-bank";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000/api/v1";
@@ -387,6 +388,9 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+
+  getQuestionBankUsage: (itemId: string) =>
+    request<QuestionBankUsage[]>("/hr/question-bank/" + encodeURIComponent(itemId) + "/usage"),
 
   getQuestionBank: (filters?: {
     search?: string;

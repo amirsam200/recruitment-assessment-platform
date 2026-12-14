@@ -57,3 +57,11 @@ export type QuestionBankBulkSaveResponse = {
   saved_count: number;
   items: QuestionBankItem[];
 };
+
+export type QuestionBankUsage = {
+  exam_id: string;
+  exam_title: string;
+  exam_status: "CREATED" | "PUBLISHED" | "CANCELLED";
+  first_added_at: string;
+  question_count: number;
+};
