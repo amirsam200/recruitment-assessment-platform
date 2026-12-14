@@ -269,6 +269,7 @@ class CandidateProfile(TimestampMixin, Base):
 class Candidate(TimestampMixin, Base):
     __tablename__ = "candidates"
     __table_args__ = (
+        UniqueConstraint("exam_id", "profile_id", name="uq_candidate_exam_profile"),
         Index("ix_candidates_exam", "exam_id"),
         Index("ix_candidates_profile", "profile_id"),
     )
