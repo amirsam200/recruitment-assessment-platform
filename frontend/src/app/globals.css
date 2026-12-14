@@ -750,3 +750,30 @@ a { color: inherit; }
 }
 
 .question-bank-option-row input[type="radio"]{width:auto;min-width:16px;height:16px;accent-color:var(--accent)}
+
+
+/* HR candidate bank */
+.candidate-bank-page { max-width: 1180px; margin: 0 auto; padding: 22px 18px 48px; }
+.candidate-bank-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.candidate-bank-filter-grid { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: end; }
+.candidate-bank-check { display: inline-flex; align-items: center; gap: 8px; padding: 10px 0; white-space: nowrap; }
+.candidate-bank-exam-select { max-width: 520px; }
+.candidate-bank-list { display: grid; gap: 10px; }
+.candidate-bank-row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(280px, auto); gap: 16px; align-items: center; padding: 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+.candidate-bank-person { display: grid; gap: 4px; min-width: 0; }
+.candidate-bank-person strong { color: var(--text); font-size: 14px; }
+.candidate-bank-person span { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.candidate-bank-actions { display: flex; flex-wrap: wrap; gap: 7px; justify-content: flex-end; }
+.candidate-bank-active { color: var(--success); background: var(--success-soft); }
+.candidate-bank-inactive { color: var(--muted); background: var(--surface-muted, var(--surface)); }
+.candidate-bank-success { display: block; color: var(--success); background: var(--success-soft); padding: 10px 12px; border-radius: 10px; line-height: 1.8; }
+@media (max-width: 820px) {
+  .candidate-bank-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .candidate-bank-actions { grid-column: 1 / -1; justify-content: flex-start; }
+}
+@media (max-width: 560px) {
+  .candidate-bank-form-grid, .candidate-bank-filter-grid { grid-template-columns: minmax(0, 1fr); }
+  .candidate-bank-row { grid-template-columns: minmax(0, 1fr); }
+  .candidate-bank-actions { grid-column: auto; }
+  .candidate-bank-actions .btn { flex: 1 1 auto; }
+}
