@@ -8,6 +8,7 @@
 - [راهنمای HR](docs/HR_GUIDE.md)
 - [محدودیت‌ها و ملاحظات استقرار](docs/LIMITATIONS.md)
 - [راهنمای عملیات ذخیره‌سازی و ممیزی فایل‌ها](docs/STORAGE_OPERATIONS.md)
+- [راهنمای تحویل فنی و تصمیم‌های استقرار اُکالا](docs/DEPLOYMENT_HANDOVER_FA.md)
 - [ماتریس جامع انطباق با PRD](docs/PRD_TRACEABILITY.md)
 - [شواهد تست و اعتبارسنجی](docs/TEST_EVIDENCE.md)
 - [نتایج Load Test و Smoke](docs/LOAD_TEST_RESULT.md)
