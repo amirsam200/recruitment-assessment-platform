@@ -59,15 +59,51 @@ export default function OperationsPage() {
           router.replace("/support");
           return;
         }
-        const orgs = await api.getOrganizations();
-        const supportRows = await api.getSupportUsers();
+        const [organizationsResult, supportUsersResult] = await Promise.allSettled([
+          api.getOrganizations(),
+          api.getSupportUsers(),
+        ]);
         if (!active) return;
         setAdmin(current);
-        setOrganizations(orgs);
-        setSupportUsers(supportRows);
-        const first = orgs[0]?.id || "";
-        setSelectedOrg(first);
-        if (first) setHrUsers(await api.getOrganizationHRUsers(first));
+
+        const loadErrors: string[] = [];
+        if (organizationsResult.status === "fulfilled") {
+          const orgs = organizationsResult.value;
+          setOrganizations(orgs);
+          const first = orgs[0]?.id || "";
+          setSelectedOrg(first);
+          if (first) {
+            try {
+              const users = await api.getOrganizationHRUsers(first);
+              if (active) setHrUsers(users);
+            } catch (err) {
+              if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+                router.replace("/ops/login");
+                return;
+              }
+              loadErrors.push("دریافت حساب‌های HR سازمان ناموفق بود.");
+            }
+          }
+        } else {
+          if (organizationsResult.reason instanceof ApiError &&
+              (organizationsResult.reason.status === 401 || organizationsResult.reason.status === 403)) {
+            router.replace("/ops/login");
+            return;
+          }
+          loadErrors.push("دریافت فهرست سازمان‌ها ناموفق بود.");
+        }
+
+        if (supportUsersResult.status === "fulfilled") {
+          setSupportUsers(supportUsersResult.value);
+        } else {
+          if (supportUsersResult.reason instanceof ApiError &&
+              (supportUsersResult.reason.status === 401 || supportUsersResult.reason.status === 403)) {
+            router.replace("/ops/login");
+            return;
+          }
+          loadErrors.push("دریافت فهرست حساب‌های پشتیبان فنی ناموفق بود.");
+        }
+        if (active && loadErrors.length) setError(loadErrors.join(" "));
       } catch (err) {
         if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
           router.replace("/ops/login");
