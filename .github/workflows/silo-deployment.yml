@@ -1,0 +1,47 @@
+name: Self-hosted Silo deployment config
+
+on:
+  push:
+    paths:
+      - "backend/deploy/silo/**"
+      - ".github/workflows/silo-deployment.yml"
+  pull_request:
+    paths:
+      - "backend/deploy/silo/**"
+      - ".github/workflows/silo-deployment.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-deployment-config:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Validate Compose configuration
+        working-directory: backend/deploy/silo
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+
+      - name: Validate S3 policy and CORS JSON
+        working-directory: backend/deploy/silo
+        run: |
+          python -m json.tool okala-app-policy.json >/dev/null
+          python -m json.tool cors.json >/dev/null
+
+      - name: Validate Caddyfile syntax
+        run: |
+          docker run --rm \
+            -v "$PWD/backend/deploy/silo/Caddyfile.example:/etc/caddy/Caddyfile:ro" \
+            caddy:2.10.2-alpine \
+            caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+
+      - name: Assert S3 API is loopback-only
+        working-directory: backend/deploy/silo
+        run: |
+          grep -Fq '"127.0.0.1:9000:9000"' docker-compose.yml
+          ! grep -Eq '"0\.0\.0\.0:9000:9000"|":9000:9000"' docker-compose.yml

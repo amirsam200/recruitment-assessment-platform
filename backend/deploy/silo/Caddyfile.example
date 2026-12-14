@@ -1,0 +1,10 @@
+# Replace the hostname and ensure public DNS points to this server.
+# Caddy obtains and renews the HTTPS certificate automatically.
+objects.example.com {
+    reverse_proxy 127.0.0.1:9000 {
+        transport http {
+            read_timeout 10m
+            write_timeout 10m
+        }
+    }
+}

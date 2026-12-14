@@ -1,0 +1,21 @@
+services:
+  silo:
+    image: docker.io/pgsty/silo:RELEASE.2026-11-12T00-00-00Z
+    command: ["server", "/data"]
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      # Keep the S3 API private on the host. Expose it through a TLS reverse proxy.
+      - "127.0.0.1:9000:9000"
+    volumes:
+      - ${SILO_DATA_DIR:-/srv/okala/silo/data}:/data
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
