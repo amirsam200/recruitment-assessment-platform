@@ -19,6 +19,8 @@
 ## مسیرهای اصلی محصول
 
 - `/login`: ورود HR
+- `/ops/login`: ورود مستقل مدیر عملیات
+- `/ops`: مدیریت سازمان‌ها و حساب‌های HR
 - `/hr`: داشبورد منابع انسانی
 - `/hr/exams/new`: ساخت آزمون
 - `/hr/exams/{examId}`: مدیریت آزمون و سؤال‌ها
@@ -30,10 +32,17 @@ API با پیشوند `/api/v1` ارائه می‌شود. قرارداد endpoin
 
 ## مرزهای دسترسی و امنیت
 
+### Operations Admin
+- حساب مستقل در جدول `system_admins` و نشست مستقل با کوکی `okala_ops_session`.
+- مدیریت سازمان‌ها و ایجاد/فعال‌سازی/غیرفعال‌سازی حساب‌های HR.
+- دسترسی پیش‌فرضی به داده حساس داوطلب، پاسخ‌ها یا ضبط‌ها ندارد.
+
 ### HR
+- حساب در جدول `hr_users` به یک `organization_id` متصل است.
+- کاربران HR یک سازمان به آزمون‌های همان سازمان دسترسی دارند؛ `created_by` برای audit حفظ می‌شود، اما مرز مجوز، سازمان است.
 - ورود با نام کاربری و گذرواژه و کوکی HttpOnly با نام `okala_hr_session`.
 - کوکی با امضای سمت سرور اعتبارسنجی می‌شود.
-- هر آزمون و تلاش باید متعلق به HR جاری باشد؛ صرف داشتن شناسه کافی نیست.
+- هر آزمون باید متعلق به سازمان HR جاری باشد؛ `created_by` برای ردیابی ایجادکننده نگهداری می‌شود و به‌تنهایی مرز دسترسی نیست. صرف داشتن شناسه کافی نیست.
 - درخواست‌های تغییردهنده وضعیت به Origin/Referer مجاز نیاز دارند.
 - تلاش‌های ناموفق ورود محدود می‌شوند؛ شمارنده فعلی در حافظه همان process است.
 
@@ -52,7 +61,9 @@ API با پیشوند `/api/v1` ارائه می‌شود. قرارداد endpoin
 
 روابط اصلی:
 
-- HRUser ← Exam ← Question ← Option
+- Organization ← HRUser ← Exam ← Question ← Option
+- Organization ← Exam ← Candidate
+- Organization ← QuestionBank (planned)
 - Exam ← Candidate ← CandidateLink
 - CandidateLink ← Attempt
 - Attempt ← AttemptQuestion، Answer، Event، Recording و HRDecision

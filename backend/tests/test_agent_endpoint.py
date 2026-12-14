@@ -4,7 +4,7 @@ from uuid import UUID
 from app.db import get_db
 from app.dependencies import get_current_hr
 from app.main import app
-from app.models import Exam
+from app.models import DEFAULT_ORGANIZATION_ID, Exam
 
 EXAM_ID = UUID("00000000-0000-0000-0000-000000000008")
 URL = "/api/v1/hr/agent/investigate"
@@ -55,7 +55,7 @@ def test_investigate_without_session_returns_401(client):  # AC7
 
 def test_investigate_for_non_owner_returns_404(client):  # AC7
     _override(_Session(None))
-    app.dependency_overrides[get_current_hr] = lambda: SimpleNamespace(id=UUID(int=9))
+    app.dependency_overrides[get_current_hr] = lambda: SimpleNamespace(id=UUID(int=9), organization_id=DEFAULT_ORGANIZATION_ID)
     response = client.post(URL, json=BODY, headers=HEADERS)
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "EXAM_NOT_FOUND"
@@ -64,7 +64,7 @@ def test_investigate_for_non_owner_returns_404(client):  # AC7
 def test_investigate_for_owner_returns_rules_trace_without_writes(client):  # AC5 via API
     session = _Session(Exam(id=EXAM_ID))
     _override(session)
-    app.dependency_overrides[get_current_hr] = lambda: SimpleNamespace(id=UUID(int=7))
+    app.dependency_overrides[get_current_hr] = lambda: SimpleNamespace(id=UUID(int=7), organization_id=DEFAULT_ORGANIZATION_ID)
     response = client.post(URL, json=BODY, headers=HEADERS)
     assert response.status_code == 200
     data = response.json()

@@ -46,7 +46,7 @@ python -m app.migrate
 uvicorn app.main:app --reload --port 8000
 ```
 
-در فایل `.env` حداقل `SECRET_KEY` و `ADMIN_PASSWORD` را تنظیم کنید. پیش از اجرای API، فرمان `python -m app.migrate` را اجرا کنید. این فرمان جدول‌های پایه‌ایِ ایجادنشده را می‌سازد و Migrationهای SQL را به‌ترتیب اعمال و در `schema_migrations` ثبت می‌کند. API هنگام Startup دیگر Schema را تغییر نمی‌دهد و فقط کاربر HR اولیه را در صورت نیاز آماده می‌کند.
+در فایل `.env` حداقل `SECRET_KEY` و `ADMIN_PASSWORD` را تنظیم کنید. برای فعال‌سازی پنل عملیات، `OPS_ADMIN_USERNAME` و `OPS_ADMIN_PASSWORD` را نیز با مقادیر یکتا و قوی تنظیم کنید؛ این حساب از حساب HR و کوکی نشست آن جداست. در Production این دو متغیر الزامی‌اند. پیش از اجرای API، فرمان `python -m app.migrate` را اجرا کنید. این فرمان جدول‌های پایه‌ایِ ایجادنشده را می‌سازد و Migrationهای SQL را به‌ترتیب اعمال و در `schema_migrations` ثبت می‌کند. API هنگام Startup دیگر Schema را تغییر نمی‌دهد و حساب HR اولیه، فضای کاری پیش‌فرض و در صورت پیکربندی حساب System Admin را آماده می‌کند.
 
 ### PostgreSQL
 
@@ -61,6 +61,7 @@ Migrationهای SQL به‌ترتیب شماره و با فرمان `python -m a
 1. `migrations/001_add_option_image_url.sql`
 2. `migrations/002_add_candidate_link_encrypted_token.sql`
 3. `migrations/003_add_attempt_pause_and_session_fields.sql`
+4. `migrations/004_organizations_and_system_admins.sql`
 
 برای استقرار Production، این فرمان را به‌عنوان مرحله مستقل و فقط یک‌بار در هر Release، پیش از بالا آوردن Workerهای جدید اجرا کنید. قفل Advisory در PostgreSQL اجرای هم‌زمان Migrationها را سریالی می‌کند. اجرای فرمان به اتصال دیتابیس با مجوز ایجاد جدول و تغییر Schema نیاز دارد.
 

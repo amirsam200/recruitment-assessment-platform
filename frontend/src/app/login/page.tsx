@@ -56,6 +56,9 @@ export default function LoginPage() {
         </form>
         <div className="login-accent" />
         <p className="muted" style={{ fontSize: 12, textAlign: "center", margin: 0 }}>سامانه ارزیابی استخدامی اُکالا</p>
+        <p className="muted" style={{ fontSize: 12, textAlign: "center", margin: 0 }}>
+          <a href="/ops/login">ورود پشتیبان فنی / مدیر سامانه</a>
+        </p>
       </div>
     </div>
   );

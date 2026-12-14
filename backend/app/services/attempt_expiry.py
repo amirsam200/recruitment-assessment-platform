@@ -17,6 +17,7 @@ async def expire_due_attempts(
     *,
     now: datetime | None = None,
     owner_id: UUID | None = None,
+    organization_id: UUID | None = None,
     exam_id: UUID | None = None,
     apply: bool = False,
 ) -> dict:
@@ -43,8 +44,12 @@ async def expire_due_attempts(
         Attempt.status == AttemptStatus.IN_PROGRESS,
         due_condition,
     )
-    if owner_id is not None:
-        stmt = stmt.join(Exam, Exam.id == Attempt.exam_id).where(Exam.created_by == owner_id)
+    if owner_id is not None or organization_id is not None:
+        stmt = stmt.join(Exam, Exam.id == Attempt.exam_id)
+        if organization_id is not None:
+            stmt = stmt.where(Exam.organization_id == organization_id)
+        else:
+            stmt = stmt.where(Exam.created_by == owner_id)
     if exam_id is not None:
         stmt = stmt.where(Attempt.exam_id == exam_id)
 

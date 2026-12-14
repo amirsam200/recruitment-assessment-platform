@@ -4,6 +4,7 @@ from uuid import uuid4
 
 from app.api.routes.candidate import lock_link_exam
 from app.api.routes.exams import get_owned_exam
+from app.models import DEFAULT_ORGANIZATION_ID
 
 
 class FakeResult:
@@ -43,7 +44,7 @@ def test_candidate_lifecycle_locks_and_refreshes_exam_row():
 def test_exam_cancellation_can_request_the_same_exam_row_lock():
     exam = SimpleNamespace(id=uuid4())
     db = FakeAsyncSession(exam)
-    user = SimpleNamespace(id=uuid4())
+    user = SimpleNamespace(id=uuid4(), organization_id=DEFAULT_ORGANIZATION_ID)
 
     result = asyncio.run(get_owned_exam(db, exam.id, user, for_update=True))
 

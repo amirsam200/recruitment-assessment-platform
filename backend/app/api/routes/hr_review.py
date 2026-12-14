@@ -39,7 +39,7 @@ async def get_owned_attempt(db: AsyncSession, attempt_id: UUID, user: HRUser) ->
     result = await db.execute(
         select(Attempt)
         .join(Exam, Exam.id == Attempt.exam_id)
-        .where(Attempt.id == attempt_id, Exam.created_by == user.id)
+        .where(Attempt.id == attempt_id, Exam.organization_id == user.organization_id)
         .options(
             selectinload(Attempt.candidate),
             selectinload(Attempt.events),
@@ -80,11 +80,11 @@ async def list_attempts(
     user: HRUser = Depends(get_current_hr),
     db: AsyncSession = Depends(get_db),
 ):
-    await expire_due_attempts(db, owner_id=user.id, exam_id=exam_id, apply=True)
+    await expire_due_attempts(db, organization_id=user.organization_id, exam_id=exam_id, apply=True)
     stmt = (
         select(Attempt)
         .join(Exam, Exam.id == Attempt.exam_id)
-        .where(Exam.created_by == user.id)
+        .where(Exam.organization_id == user.organization_id)
         .options(selectinload(Attempt.candidate))
     )
     if exam_id:
@@ -185,7 +185,7 @@ async def recording_playback(recording_id: UUID, user: HRUser = Depends(get_curr
         select(Recording)
         .join(Attempt, Attempt.id == Recording.attempt_id)
         .join(Exam, Exam.id == Attempt.exam_id)
-        .where(Recording.id == recording_id, Exam.created_by == user.id)
+        .where(Recording.id == recording_id, Exam.organization_id == user.organization_id)
     )
     recording = result.scalar_one_or_none()
     if not recording:
@@ -206,7 +206,7 @@ async def recording_file(recording_id: UUID, user: HRUser = Depends(get_current_
         select(Recording)
         .join(Attempt, Attempt.id == Recording.attempt_id)
         .join(Exam, Exam.id == Attempt.exam_id)
-        .where(Recording.id == recording_id, Exam.created_by == user.id)
+        .where(Recording.id == recording_id, Exam.organization_id == user.organization_id)
     )
     recording = result.scalar_one_or_none()
     if not recording:
@@ -221,7 +221,7 @@ async def recording_file(recording_id: UUID, user: HRUser = Depends(get_current_
 
 @router.get("/reports/excel")
 async def export_excel(exam_id: UUID, user: HRUser = Depends(get_current_hr), db: AsyncSession = Depends(get_db)):
-    exam = await db.scalar(select(Exam).where(Exam.id == exam_id, Exam.created_by == user.id))
+    exam = await db.scalar(select(Exam).where(Exam.id == exam_id, Exam.organization_id == user.organization_id))
     if not exam:
         raise api_error("EXAM_NOT_FOUND", "Exam not found.", status.HTTP_404_NOT_FOUND)
 
@@ -268,7 +268,7 @@ async def ai_summary(attempt_id: UUID, user: HRUser = Depends(get_current_hr), d
 
 @router.post("/reports/query")
 async def report_query(payload: AIQueryRequest, user: HRUser = Depends(get_current_hr), db: AsyncSession = Depends(get_db)):
-    exam = await db.scalar(select(Exam).where(Exam.id == payload.exam_id, Exam.created_by == user.id))
+    exam = await db.scalar(select(Exam).where(Exam.id == payload.exam_id, Exam.organization_id == user.organization_id))
     if not exam:
         raise api_error("EXAM_NOT_FOUND", "Exam not found.", status.HTTP_404_NOT_FOUND)
     return await query_report(db, payload.exam_id, payload.question)
@@ -277,7 +277,7 @@ async def report_query(payload: AIQueryRequest, user: HRUser = Depends(get_curre
 @router.post("/agent/investigate")
 async def agent_investigate(payload: AgentInvestigationRequest, user: HRUser = Depends(get_current_hr), db: AsyncSession = Depends(get_db)):
     # Read-only: only the exam owner can inspect this snapshot; no database writes or network calls.
-    exam = await db.scalar(select(Exam).where(Exam.id == payload.exam_id, Exam.created_by == user.id))
+    exam = await db.scalar(select(Exam).where(Exam.id == payload.exam_id, Exam.organization_id == user.organization_id))
     if not exam:
         raise api_error("EXAM_NOT_FOUND", "Exam not found.", status.HTTP_404_NOT_FOUND)
     snapshot = await load_exam_snapshot(db, payload.exam_id)
@@ -286,7 +286,7 @@ async def agent_investigate(payload: AgentInvestigationRequest, user: HRUser = D
 
 @router.get("/dashboard/summary")
 async def dashboard_summary(user: HRUser = Depends(get_current_hr), db: AsyncSession = Depends(get_db)):
-    await expire_due_attempts(db, owner_id=user.id, apply=True)
+    await expire_due_attempts(db, organization_id=user.organization_id, apply=True)
     completed_statuses = [
         AttemptStatus.SUBMITTED,
         AttemptStatus.TIMED_OUT,
@@ -294,20 +294,20 @@ async def dashboard_summary(user: HRUser = Depends(get_current_hr), db: AsyncSes
     ]
     active_exams = await db.scalar(
         select(func.count(Exam.id)).where(
-            Exam.created_by == user.id,
+            Exam.organization_id == user.organization_id,
             Exam.status == ExamStatus.PUBLISHED,
         )
     )
     total_candidates = await db.scalar(
         select(func.count(Candidate.id))
         .join(Exam, Exam.id == Candidate.exam_id)
-        .where(Exam.created_by == user.id)
+        .where(Exam.organization_id == user.organization_id)
     )
     completed_attempts = await db.scalar(
         select(func.count(Attempt.id))
         .join(Exam, Exam.id == Attempt.exam_id)
         .where(
-            Exam.created_by == user.id,
+            Exam.organization_id == user.organization_id,
             Attempt.status.in_(completed_statuses),
         )
     )
@@ -316,7 +316,7 @@ async def dashboard_summary(user: HRUser = Depends(get_current_hr), db: AsyncSes
         .join(Exam, Exam.id == Attempt.exam_id)
         .outerjoin(HRDecision, HRDecision.attempt_id == Attempt.id)
         .where(
-            Exam.created_by == user.id,
+            Exam.organization_id == user.organization_id,
             Attempt.status.in_(completed_statuses),
             HRDecision.id.is_(None),
         )

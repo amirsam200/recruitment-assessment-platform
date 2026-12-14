@@ -74,6 +74,9 @@ class Settings:
     ADMIN_USERNAME: str = os.getenv("ADMIN_USERNAME", "admin")
     ADMIN_PASSWORD: str = _required("ADMIN_PASSWORD")
     ADMIN_NAME: str = os.getenv("ADMIN_NAME", "Okala HR Admin")
+    OPS_ADMIN_USERNAME: str | None = (os.getenv("OPS_ADMIN_USERNAME") or "").strip() or None
+    OPS_ADMIN_PASSWORD: str | None = os.getenv("OPS_ADMIN_PASSWORD") or None
+    OPS_ADMIN_NAME: str = os.getenv("OPS_ADMIN_NAME", "Okala System Admin")
     AI_BASE_URL: str | None = os.getenv("AI_BASE_URL") or None
     AI_API_KEY: str | None = os.getenv("AI_API_KEY") or None
     # Rules are deterministic and require no external provider. Set to "provider" to opt in to an LLM.
@@ -83,6 +86,10 @@ class Settings:
 
 def validate_security_settings(settings: Settings) -> None:
     """Fail closed when production is configured with weak or unsafe settings."""
+    ops_admin_username = getattr(settings, "OPS_ADMIN_USERNAME", None)
+    ops_admin_password = getattr(settings, "OPS_ADMIN_PASSWORD", None)
+    if bool(ops_admin_username) != bool(ops_admin_password):
+        raise RuntimeError("OPS_ADMIN_USERNAME and OPS_ADMIN_PASSWORD must be configured together")
     if settings.APP_ENV not in {"production", "prod"}:
         return
     problems = []
@@ -90,6 +97,10 @@ def validate_security_settings(settings: Settings) -> None:
         problems.append("SECRET_KEY must be a unique random value of at least 32 characters")
     if settings.ADMIN_PASSWORD == DEFAULT_ADMIN_PASSWORD or len(settings.ADMIN_PASSWORD) < 16:
         problems.append("ADMIN_PASSWORD must be unique and at least 16 characters")
+    if not ops_admin_username or not ops_admin_password:
+        problems.append("OPS_ADMIN_USERNAME and OPS_ADMIN_PASSWORD must be configured for the operations panel")
+    elif len(ops_admin_password) < 16:
+        problems.append("OPS_ADMIN_PASSWORD must be at least 16 characters")
     if settings.DATABASE_URL == DEFAULT_DATABASE_URL:
         problems.append("DATABASE_URL must not use the development database credentials")
     if not settings.ALLOWED_ORIGINS or any(not origin.startswith("https://") for origin in settings.ALLOWED_ORIGINS):

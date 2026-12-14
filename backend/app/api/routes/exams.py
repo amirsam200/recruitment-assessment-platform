@@ -43,7 +43,7 @@ async def get_owned_exam(
 ) -> Exam:
     stmt = (
         select(Exam)
-        .where(Exam.id == exam_id, Exam.created_by == user.id)
+        .where(Exam.id == exam_id, Exam.organization_id == user.organization_id)
         .options(selectinload(Exam.questions).selectinload(Question.options))
     )
     if for_update:
@@ -57,7 +57,7 @@ async def get_owned_exam(
 
 @router.post("/exams", response_model=ExamOut, status_code=status.HTTP_201_CREATED)
 async def create_exam(payload: ExamCreate, user: HRUser = Depends(get_current_hr), db: AsyncSession = Depends(get_db)):
-    exam = Exam(**payload.model_dump(), created_by=user.id)
+    exam = Exam(**payload.model_dump(), created_by=user.id, organization_id=user.organization_id)
     db.add(exam)
     await db.commit()
     await db.refresh(exam)
@@ -66,7 +66,7 @@ async def create_exam(payload: ExamCreate, user: HRUser = Depends(get_current_hr
 
 @router.get("/exams", response_model=list[ExamOut])
 async def list_exams(user: HRUser = Depends(get_current_hr), db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(Exam).where(Exam.created_by == user.id).order_by(Exam.created_at.desc()))
+    result = await db.execute(select(Exam).where(Exam.organization_id == user.organization_id).order_by(Exam.created_at.desc()))
     return list(result.scalars().all())
 
 
@@ -219,7 +219,7 @@ async def update_question(
         .join(Exam, Exam.id == Question.exam_id)
         .where(
             Question.id == question_id,
-            Exam.created_by == user.id,
+            Exam.organization_id == user.organization_id,
         )
         .options(
             selectinload(Question.exam),
@@ -331,7 +331,7 @@ async def delete_question(
         .join(Exam, Exam.id == Question.exam_id)
         .where(
             Question.id == question_id,
-            Exam.created_by == user.id,
+            Exam.organization_id == user.organization_id,
         )
         .options(selectinload(Question.exam))
     )

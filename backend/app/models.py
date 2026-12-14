@@ -3,6 +3,8 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID, uuid4
 
+DEFAULT_ORGANIZATION_ID = UUID("00000000-0000-4000-8000-000000000001")
+
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
@@ -39,6 +41,29 @@ class TimestampMixin:
     )
 
 
+class Organization(TimestampMixin, Base):
+    __tablename__ = "organizations"
+    __table_args__ = (
+        UniqueConstraint("slug", name="uq_organizations_slug"),
+        Index("ix_organizations_active", "is_active"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    slug: Mapped[str] = mapped_column(String(100), nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+
+class SystemAdmin(TimestampMixin, Base):
+    __tablename__ = "system_admins"
+
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    username: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+
 class HRUser(TimestampMixin, Base):
     __tablename__ = "hr_users"
 
@@ -47,6 +72,9 @@ class HRUser(TimestampMixin, Base):
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    organization_id: Mapped[UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=False, index=True, default=DEFAULT_ORGANIZATION_ID
+    )
 
     exams: Mapped[list["Exam"]] = relationship(back_populates="created_by_user")
     decisions: Mapped[list["HRDecision"]] = relationship(back_populates="decided_by_user")
@@ -67,6 +95,9 @@ class Exam(TimestampMixin, Base):
     link_start_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     link_end_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     created_by: Mapped[UUID] = mapped_column(ForeignKey("hr_users.id"), nullable=False)
+    organization_id: Mapped[UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=False, index=True, default=DEFAULT_ORGANIZATION_ID
+    )
 
     created_by_user: Mapped["HRUser"] = relationship(back_populates="exams")
     questions: Mapped[list["Question"]] = relationship(

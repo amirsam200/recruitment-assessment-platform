@@ -11,6 +11,8 @@ def make_settings(**overrides):
         "APP_ENV": "production",
         "SECRET_KEY": "a" * 48,
         "ADMIN_PASSWORD": "a-unique-admin-password",
+        "OPS_ADMIN_USERNAME": "ops-root",
+        "OPS_ADMIN_PASSWORD": "a-unique-operations-admin-password",
         "DATABASE_URL": "postgresql+asyncpg://app:strong-password@db:5432/okala",
         "ALLOWED_ORIGINS": ["https://hr.example.com"],
         # Build absolute paths using the host platform's path semantics.

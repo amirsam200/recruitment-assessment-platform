@@ -9,11 +9,11 @@ from .config import get_settings, validate_security_settings
 from .db import get_engine, get_sessionmaker
 from .error_middleware import UnhandledErrorMiddleware
 from .logging_setup import setup_logging
-from .models import HRUser
+from .models import HRUser, Organization, SystemAdmin
 from .security import hash_password
 from .security_controls import is_allowed_origin, origin_from_header
 from .request_limits import RequestBodyLimitMiddleware
-from .api.routes import auth, candidate, exams, hr_review, images, uploads
+from .api.routes import auth, candidate, exams, hr_review, images, uploads, ops
 from .services.storage import get_storage, run_storage
 
 # Configure logging after uvicorn's dictConfig, including in --reload child processes.
@@ -28,6 +28,12 @@ async def lifespan(app: FastAPI):
     engine = get_engine()
     # Schema creation and upgrades are handled by the one-off app.migrate command.
     async with get_sessionmaker()() as db:
+        organization = await db.scalar(select(Organization).where(Organization.slug == "default"))
+        if not organization:
+            organization = Organization(name="سازمان پیش‌فرض", slug="default", is_active=True)
+            db.add(organization)
+            await db.flush()
+
         admin = await db.scalar(select(HRUser).where(HRUser.username == settings.ADMIN_USERNAME))
         if not admin:
             db.add(
@@ -36,9 +42,25 @@ async def lifespan(app: FastAPI):
                     password_hash=hash_password(settings.ADMIN_PASSWORD),
                     name=settings.ADMIN_NAME,
                     is_active=True,
+                    organization_id=organization.id,
                 )
             )
             await db.commit()
+
+        if settings.OPS_ADMIN_USERNAME and settings.OPS_ADMIN_PASSWORD:
+            ops_admin = await db.scalar(
+                select(SystemAdmin).where(SystemAdmin.username == settings.OPS_ADMIN_USERNAME)
+            )
+            if not ops_admin:
+                db.add(
+                    SystemAdmin(
+                        username=settings.OPS_ADMIN_USERNAME,
+                        password_hash=hash_password(settings.OPS_ADMIN_PASSWORD),
+                        name=settings.OPS_ADMIN_NAME,
+                        is_active=True,
+                    )
+                )
+                await db.commit()
     yield
     await engine.dispose()
 
@@ -98,6 +120,7 @@ async def health() -> dict[str, str]:
 
 
 app.include_router(auth.router, prefix="/api/v1")
+app.include_router(ops.router, prefix="/api/v1")
 app.include_router(exams.router, prefix="/api/v1")
 app.include_router(candidate.router, prefix="/api/v1")
 app.include_router(hr_review.router, prefix="/api/v1")

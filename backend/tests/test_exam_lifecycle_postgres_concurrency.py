@@ -16,7 +16,7 @@ from app.api.routes import exams as exam_routes
 from app.api.routes import hr_review as hr_review_routes
 from app.db import Base
 from app.enums import AttemptStatus, EventType, ExamStatus, HRDecisionValue, RecordingStatus, RecordingType
-from app.models import Answer, Attempt, AttemptQuestion, Candidate, CandidateLink, Event, Exam, HRDecision, HRUser, Option, Question, Recording
+from app.models import Answer, Attempt, AttemptQuestion, Candidate, CandidateLink, Event, Exam, HRDecision, HRUser, Option, Organization, Question, Recording
 from app.schemas import PreflightRequest, StartAttemptRequest
 from app.security import hash_token
 from app.services import retention
@@ -32,6 +32,15 @@ pytestmark = pytest.mark.skipif(
 async def _seed(session_factory):
     token = f"race-test-{uuid4()}"
     async with session_factory() as db:
+        db.add(
+            Organization(
+                id=models.DEFAULT_ORGANIZATION_ID,
+                name="Default Test Workspace",
+                slug="default",
+                is_active=True,
+            )
+        )
+        await db.flush()
         user = HRUser(username=f"race-{uuid4()}", password_hash="not-used", name="Race Test")
         db.add(user)
         await db.flush()

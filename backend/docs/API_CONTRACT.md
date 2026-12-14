@@ -8,6 +8,21 @@ Base path: `/api/v1`
 - `POST /auth/logout`
 - `GET /auth/me`
 
+## Operations Admin
+
+Operations Admin uses a separate account table and cookie; the HR cookie is not accepted by operations endpoints and vice versa.
+
+- `POST /ops/auth/login`
+- `POST /ops/auth/logout`
+- `GET /ops/auth/me`
+- `GET /ops/organizations`
+- `POST /ops/organizations`
+- `GET /ops/organizations/{organization_id}/hr-users`
+- `POST /ops/organizations/{organization_id}/hr-users`
+- `PATCH /ops/hr-users/{hr_user_id}/active?active=true|false`
+
+The initial System Admin is bootstrapped only when `OPS_ADMIN_USERNAME` and `OPS_ADMIN_PASSWORD` are configured. These credentials must be unique and strong; they are not the HR administrator credentials. Organization membership is enforced by Backend queries for exam and HR review resources. HR users in the same organization share access to that organization's exams.
+
 ## HR Exam Management
 
 - `POST /exams`
@@ -29,7 +44,7 @@ The response includes:
 - Each question includes `id`, `text`, `image_url`, `score`, `correct_option_id`, and `options`.
 - Each option includes `id`, `text`, `image_url`, and `display_order`.
 
-**Security:** This endpoint is HR-authenticated and ownership-checked. The `correct_option_id` field must never be exposed through candidate-facing endpoints.
+**Security:** This endpoint is HR-authenticated and organization-scoped. HR users in the same organization can access shared exams; other organizations cannot. The `correct_option_id` field must never be exposed through candidate-facing endpoints.
 
 ## Questions
 

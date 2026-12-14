@@ -4,7 +4,10 @@
 
 ## جدول‌ها
 
-- `hr_users`
+- `organizations`
+- `system_admins`
+
+- `hr_users` (دارای `organization_id`)
 - `exams`
 - `questions`
 - `options`
@@ -20,7 +23,14 @@
 ## روابط
 
 ```text
-HRUser 1---N Exam
+Organization 1---N HRUser
+Organization 1---N Exam
+SystemAdmin (global, isolated from HRUser)
+```
+
+
+```text
+HRUser 1---N Exam (creator/audit)\nOrganization 1---N HRUser\nOrganization 1---N Exam
 Exam 1---N Question
 Question 1---N Option
 Exam 1---N Candidate

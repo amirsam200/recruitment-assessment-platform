@@ -31,6 +31,61 @@ class HRUserOut(APIModel):
     username: str
 
 
+class OperationsLoginRequest(BaseModel):
+    username: str = Field(min_length=1, max_length=100)
+    password: str = Field(min_length=1, max_length=256)
+
+
+class OperationsAdminOut(APIModel):
+    id: UUID
+    username: str
+    name: str
+
+
+class OperationsLoginResponse(BaseModel):
+    user: OperationsAdminOut
+
+
+class OrganizationCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=200)
+    slug: str = Field(min_length=2, max_length=100, pattern=r"^[a-z0-9][a-z0-9-]*$")
+
+    @model_validator(mode="after")
+    def normalize_name(self):
+        self.name = self.name.strip()
+        if len(self.name) < 2:
+            raise ValueError("Organization name must contain at least two non-space characters")
+        return self
+
+
+class OrganizationOut(APIModel):
+    id: UUID
+    name: str
+    slug: str
+    is_active: bool
+
+
+class OperationsHRUserCreate(BaseModel):
+    username: str = Field(min_length=3, max_length=100, pattern=r"^[A-Za-z0-9_.-]+$")
+    password: str = Field(min_length=12, max_length=128)
+    name: str = Field(min_length=2, max_length=200)
+
+    @model_validator(mode="after")
+    def normalize_name(self):
+        self.name = self.name.strip()
+        if len(self.name) < 2:
+            raise ValueError("HR user name must contain at least two non-space characters")
+        return self
+
+
+class OperationsHRUserOut(APIModel):
+    id: UUID
+    username: str
+    name: str
+    is_active: bool
+    organization_id: UUID
+
+
 class LoginResponse(APIModel):
     user: HRUserOut
 

@@ -7,7 +7,7 @@ from openpyxl import load_workbook
 from app.db import get_db
 from app.dependencies import get_current_hr
 from app.main import app
-from app.models import Exam
+from app.models import DEFAULT_ORGANIZATION_ID, Exam
 
 EXAM_ID = UUID("00000000-0000-0000-0000-000000000001")
 EXCEL_URL = f"/api/v1/hr/reports/excel?exam_id={EXAM_ID}"
@@ -76,7 +76,7 @@ def test_excel_without_hr_session_returns_401(client):  # Spec 02 AC19
 
 def test_excel_with_hr_session_returns_fr28_workbook(client):  # Spec 02 AC20
     app.dependency_overrides[get_db] = _fake_db
-    app.dependency_overrides[get_current_hr] = lambda: SimpleNamespace(id=UUID(int=7))
+    app.dependency_overrides[get_current_hr] = lambda: SimpleNamespace(id=UUID(int=7), organization_id=DEFAULT_ORGANIZATION_ID)
 
     response = client.get(EXCEL_URL)
 

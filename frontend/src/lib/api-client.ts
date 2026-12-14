@@ -31,6 +31,14 @@ import type {
   CandidateLink,
 } from "@/types/hr";
 
+import type {
+  OperationsAdmin,
+  OperationsHRUser,
+  OperationsHRUserCreate,
+  Organization,
+  OrganizationCreate,
+} from "@/types/ops";
+
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000/api/v1";
 const API_ORIGIN = new URL(API_BASE).origin;
 
@@ -199,6 +207,42 @@ export const api = {
 
   getCurrentHR: () =>
     request<HRUser>("/auth/me"),
+
+  // Operations panel (separate cookie and authentication boundary)
+  operationsLogin: (username: string, password: string) =>
+    request<{ user: OperationsAdmin }>("/ops/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ username, password }),
+    }),
+
+  operationsLogout: () =>
+    request<void>("/ops/auth/logout", { method: "POST" }),
+
+  getOperationsAdmin: () =>
+    request<OperationsAdmin>("/ops/auth/me"),
+
+  getOrganizations: () =>
+    request<Organization[]>("/ops/organizations"),
+
+  createOrganization: (payload: OrganizationCreate) =>
+    request<Organization>("/ops/organizations", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  getOrganizationHRUsers: (organizationId: string) =>
+    request<OperationsHRUser[]>("/ops/organizations/" + encodeURIComponent(organizationId) + "/hr-users"),
+
+  createOrganizationHRUser: (organizationId: string, payload: OperationsHRUserCreate) =>
+    request<OperationsHRUser>("/ops/organizations/" + encodeURIComponent(organizationId) + "/hr-users", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  setHRUserActive: (hrUserId: string, active: boolean) =>
+    request<OperationsHRUser>("/ops/hr-users/" + encodeURIComponent(hrUserId) + "/active?active=" + String(active), {
+      method: "PATCH",
+    }),
 
   // HR Exams
   getExams: () =>

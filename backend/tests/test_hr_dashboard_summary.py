@@ -4,6 +4,7 @@ from uuid import UUID
 from app.db import get_db
 from app.dependencies import get_current_hr
 from app.main import app
+from app.models import DEFAULT_ORGANIZATION_ID
 
 
 class _EmptyScalars:
@@ -28,7 +29,7 @@ async def _fake_db():
 
 def test_hr_dashboard_summary_returns_owned_operational_counts(client):
     app.dependency_overrides[get_db] = _fake_db
-    app.dependency_overrides[get_current_hr] = lambda: SimpleNamespace(id=UUID(int=7))
+    app.dependency_overrides[get_current_hr] = lambda: SimpleNamespace(id=UUID(int=7), organization_id=DEFAULT_ORGANIZATION_ID)
 
     response = client.get("/api/v1/hr/dashboard/summary")
 

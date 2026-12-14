@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from .db import get_db
 from .errors import api_error
-from .models import Attempt, HRUser
+from .models import Attempt, HRUser, SystemAdmin
 from .config import get_settings
 from .security import create_signed_session, new_session_id, verify_candidate_session, verify_signed_session
 from .services.candidate_session import ensure_session_matches
@@ -53,3 +53,16 @@ async def get_candidate_attempt(
     attempt.session_seen_at = utcnow()
     await db.commit()
     return attempt
+
+
+
+async def get_current_ops_admin(
+    request: Request, db: AsyncSession = Depends(get_db)
+) -> SystemAdmin:
+    user_id = verify_signed_session(request.cookies.get("okala_ops_session"))
+    if not user_id:
+        raise api_error("OPS_AUTH_REQUIRED", "Operations administrator authentication is required.", status.HTTP_401_UNAUTHORIZED)
+    user = await db.get(SystemAdmin, user_id)
+    if not user or not user.is_active:
+        raise api_error("OPS_AUTH_REQUIRED", "Operations administrator authentication is required.", status.HTTP_401_UNAUTHORIZED)
+    return user
