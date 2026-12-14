@@ -76,6 +76,7 @@ export interface QuestionUpdate {
 
 export interface Candidate {
   id: string;
+  profile_id?: string | null;
   first_name: string;
   last_name: string;
   email: string | null;
@@ -87,6 +88,32 @@ export interface CandidateCreate {
   last_name: string;
   email?: string | null;
   phone?: string | null;
+}
+
+export interface CandidateProfile {
+  id: string;
+  first_name: string;
+  last_name: string;
+  email: string | null;
+  phone: string | null;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CandidateProfileCreate {
+  first_name: string;
+  last_name: string;
+  email?: string | null;
+  phone?: string | null;
+}
+
+export interface CandidateProfileUpdate {
+  first_name?: string;
+  last_name?: string;
+  email?: string | null;
+  phone?: string | null;
+  is_active?: boolean;
 }
 
 export interface CandidateLink {
