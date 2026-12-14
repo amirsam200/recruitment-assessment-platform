@@ -183,7 +183,7 @@ async def cleanup_expired_data(
     )
     eligible_profile_ids = list((await db.scalars(
         select(CandidateProfile.id).where(
-            CandidateProfile.first_name != ANONYMIZED_FIRST_NAME,
+            CandidateProfile.anonymized_at.is_(None),
             or_(
                 and_(latest_exam_end.is_not(None), latest_exam_end <= cutoff),
                 and_(latest_exam_end.is_(None), CandidateProfile.updated_at <= cutoff),
@@ -201,6 +201,7 @@ async def cleanup_expired_data(
                 email=None,
                 phone=None,
                 is_active=False,
+                anonymized_at=func.now(),
             )
         )
         totals["anonymized_candidate_profiles"] = len(eligible_profile_ids)
