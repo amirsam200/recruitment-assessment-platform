@@ -17,48 +17,17 @@ ALTER TABLE candidates ADD COLUMN IF NOT EXISTS profile_id UUID NULL;
 
 -- Legacy rows receive one profile each. We deliberately do not deduplicate
 -- people automatically: shared email/phone can be stale or belong to families.
-INSERT INTO candidate_profiles (
-    id, organization_id, created_by, first_name, last_name, email, phone,
-    is_active, created_at, updated_at
-)
-SELECT gen_random_uuid(), e.organization_id, e.created_by,
-       c.first_name, c.last_name, c.email, c.phone, TRUE,
-       c.created_at, c.updated_at
-FROM candidates c
-JOIN exams e ON e.id = c.exam_id
-WHERE c.profile_id IS NULL;
-
-UPDATE candidates c
-SET profile_id = p.id
-FROM candidate_profiles p
-JOIN exams e ON e.organization_id = p.organization_id
-WHERE c.profile_id IS NULL
-  AND e.id = c.exam_id
-  AND p.created_at = c.created_at
-  AND p.first_name = c.first_name
-  AND p.last_name = c.last_name
-  AND p.email IS NOT DISTINCT FROM c.email
-  AND p.phone IS NOT DISTINCT FROM c.phone
-  AND p.id = (
-      SELECT p2.id FROM candidate_profiles p2
-      WHERE p2.organization_id = e.organization_id
-        AND p2.created_at = c.created_at
-        AND p2.first_name = c.first_name
-        AND p2.last_name = c.last_name
-        AND p2.email IS NOT DISTINCT FROM c.email
-        AND p2.phone IS NOT DISTINCT FROM c.phone
-      ORDER BY p2.id LIMIT 1
-  );
-
--- Deterministic backfill for any rows not matched by the multi-row insert.
 DO $$
 DECLARE row_candidate RECORD;
 DECLARE profile_uuid UUID;
 BEGIN
-    FOR row_candidate IN SELECT c.id, c.exam_id, c.first_name, c.last_name, c.email, c.phone,
-                                c.created_at, c.updated_at, e.organization_id, e.created_by
-                         FROM candidates c JOIN exams e ON e.id = c.exam_id
-                         WHERE c.profile_id IS NULL
+    FOR row_candidate IN
+        SELECT c.id, c.first_name, c.last_name, c.email, c.phone,
+               c.created_at, c.updated_at, e.organization_id, e.created_by
+        FROM candidates c
+        JOIN exams e ON e.id = c.exam_id
+        WHERE c.profile_id IS NULL
+        ORDER BY c.id
     LOOP
         profile_uuid := gen_random_uuid();
         INSERT INTO candidate_profiles (
