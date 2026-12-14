@@ -24,6 +24,7 @@ def test_operations_login_sets_only_the_operations_session_cookie(monkeypatch):
         username="ops-root",
         password_hash=hash_password("a-strong-operations-password"),
         name="Operations Admin",
+        role="OPS_ADMIN",
         is_active=True,
     )
     monkeypatch.setattr(ops_routes, "login_retry_after", lambda *_: 0)
