@@ -10,7 +10,7 @@ from ...dependencies import get_current_hr
 from ...enums import ExamStatus
 from ...errors import api_error
 from ...models import Candidate, CandidateProfile, Exam, HRUser
-from ...schemas import CandidateProfileCreate, CandidateProfileOut, CandidateProfileUpdate
+from ...schemas import CandidateOut, CandidateProfileCreate, CandidateProfileOut, CandidateProfileUpdate
 from .exams import get_owned_exam
 
 router = APIRouter(prefix="/hr", tags=["candidate-bank"])
@@ -28,7 +28,8 @@ async def _get_profile(
     profile = await db.scalar(stmt)
     if not profile:
         raise api_error("CANDIDATE_PROFILE_NOT_FOUND", "Candidate profile not found.", status.HTTP_404_NOT_FOUND)
-    return profile
+    await db.refresh(membership)
+    return membership
 
 
 @router.get("/candidate-bank", response_model=list[CandidateProfileOut])
@@ -101,6 +102,12 @@ async def update_candidate_profile(
     data = payload.model_dump(exclude_unset=True)
     for field, value in data.items():
         setattr(profile, field, value)
+    if not profile.email and not profile.phone:
+        raise api_error(
+            "CANDIDATE_CONTACT_REQUIRED",
+            "At least one contact method (email or phone) must remain.",
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+        )
     await db.commit()
     await db.refresh(profile)
     return profile
@@ -108,7 +115,7 @@ async def update_candidate_profile(
 
 @router.post(
     "/exams/{exam_id}/candidates/from-bank/{profile_id}",
-    response_model=CandidateProfileOut,
+    response_model=CandidateOut,
     status_code=status.HTTP_201_CREATED,
 )
 async def add_profile_to_exam(
