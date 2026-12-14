@@ -33,6 +33,10 @@ export default function QuestionBankPage() {
   const [categoryFilter, setCategoryFilter] = useState("");
   const [difficultyFilter, setDifficultyFilter] = useState<QuestionBankDifficulty | "">("");
   const [includeArchived, setIncludeArchived] = useState(false);
+  const [hasMoreItems, setHasMoreItems] = useState(false);
+  const [listLoading, setListLoading] = useState(false);
+  const listRequestSequence = useState({ current: 0 })[0];
+  const pageSize = 50;
 
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [questionText, setQuestionText] = useState("");
@@ -62,16 +66,25 @@ export default function QuestionBankPage() {
   );
   const targetExam = exams.find(exam => exam.id === targetExamId) ?? null;
 
-  const loadBank = useCallback(async () => {
+  const loadBank = useCallback(async (offset = 0, append = false) => {
+    const requestId = ++listRequestSequence.current;
+    setListLoading(true);
+    try {
     const rows = await api.getQuestionBank({
       search: search.trim() || undefined,
       categoryId: categoryFilter || undefined,
       difficulty: difficultyFilter || undefined,
       includeArchived,
-      limit: 100,
+      limit: pageSize,
+      offset,
     });
-    setItems(rows);
-  }, [search, categoryFilter, difficultyFilter, includeArchived]);
+    if (requestId !== listRequestSequence.current) return;
+    setItems(current => append ? [...current, ...rows] : rows);
+    setHasMoreItems(rows.length === pageSize);
+    } finally {
+      if (requestId === listRequestSequence.current) setListLoading(false);
+    }
+  }, [search, categoryFilter, difficultyFilter, includeArchived, listRequestSequence]);
 
   const loadInitial = useCallback(async () => {
     setLoading(true);
@@ -84,7 +97,9 @@ export default function QuestionBankPage() {
       setCategories(categoryRows);
       setExams(examRows);
       setTargetExamId(examRows.find(exam => exam.status === "CREATED")?.id ?? "");
-      setItems(await api.getQuestionBank({ limit: 100 }));
+      const initialItems = await api.getQuestionBank({ limit: pageSize, offset: 0 });
+      setItems(initialItems);
+      setHasMoreItems(initialItems.length === pageSize);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         router.replace("/login");
@@ -99,6 +114,11 @@ export default function QuestionBankPage() {
   useEffect(() => {
     void loadInitial();
   }, [loadInitial]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void refreshBank(); }, search.trim() ? 300 : 0);
+    return () => window.clearTimeout(timer);
+  }, [search, categoryFilter, difficultyFilter, includeArchived]);
 
   async function refreshBank() {
     setError("");
@@ -456,7 +476,7 @@ export default function QuestionBankPage() {
             <label style={{ display: "flex", alignItems: "center", gap: 7, paddingBottom: 10 }}><input type="checkbox" checked={includeArchived} onChange={e => setIncludeArchived(e.target.checked)} />نمایش بایگانی</label>
           </div>
           <div className="stack">
-            {loading ? <p className="muted">در حال دریافت بانک سؤالات...</p> : items.map(item => (
+            {(loading || listLoading) && items.length === 0 ? <p className="muted">در حال دریافت بانک سؤالات...</p> : items.map(item => (
               <article key={item.id} className="card stack" style={{ gap: 10 }}>
                 <div className="section-heading">
                   <div style={{ minWidth: 0 }}>
@@ -485,7 +505,9 @@ export default function QuestionBankPage() {
                 </div>
               </article>
             ))}
-            {!loading && items.length === 0 && <p className="muted">سؤالی با این فیلترها پیدا نشد.</p>}
+            {!loading && !listLoading && items.length === 0 && <p className="muted">سؤالی با این فیلترها پیدا نشد.</p>}
+            {listLoading && items.length > 0 && <p className="muted">در حال به‌روزرسانی فهرست...</p>}
+            {!listLoading && hasMoreItems && <button className="btn secondary" type="button" onClick={() => void loadBank(items.length, true)}>نمایش ۵۰ سؤال بعدی</button>}
           </div>
           <div className="field" style={{ maxWidth: 320 }}>
             <label htmlFor="target-exam">آزمون مقصد برای افزودن سؤال از بانک</label>
