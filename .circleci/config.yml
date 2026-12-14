@@ -1,0 +1,96 @@
+version: 2.1
+
+jobs:
+  backend-tests:
+    docker:
+      - image: cimg/python:3.13
+      - image: postgres:16
+        environment:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: okala_test
+      - image: docker.io/pgsty/silo:RELEASE.2026-11-12T00-00-00Z
+        command: ["server", "/data"]
+        environment:
+          MINIO_ROOT_USER: okala-ci
+          MINIO_ROOT_PASSWORD: okala-ci-secret-password
+    working_directory: ~/project
+    environment:
+      TEST_POSTGRES_URL: postgresql+asyncpg://test:test@localhost:5432/okala_test
+      OKALA_S3_ENDPOINT: http://127.0.0.1:9000
+      MINIO_ROOT_USER: okala-ci
+      MINIO_ROOT_PASSWORD: okala-ci-secret-password
+    steps:
+      - checkout
+      - run:
+          name: Wait for PostgreSQL and Silo
+          command: |
+            python -c '
+            import socket
+            import time
+            import urllib.request
+
+            for label, host, port in [
+                ("PostgreSQL", "127.0.0.1", 5432),
+                ("Silo", "127.0.0.1", 9000),
+            ]:
+                for attempt in range(60):
+                    try:
+                        with socket.create_connection((host, port), timeout=2):
+                            break
+                    except OSError:
+                        if attempt == 59:
+                            raise SystemExit(f"{label} did not become available")
+                        time.sleep(1)
+
+            for attempt in range(60):
+                try:
+                    with urllib.request.urlopen(
+                        "http://127.0.0.1:9000/minio/health/ready", timeout=2
+                    ) as response:
+                        if response.status == 200:
+                            break
+                except Exception:
+                    if attempt == 59:
+                        raise SystemExit("Silo readiness check failed")
+                    time.sleep(1)
+            print("PostgreSQL and Silo are ready.")
+            '
+      - run:
+          name: Install backend dependencies
+          command: python -m pip install --upgrade pip && python -m pip install -r backend/requirements-dev.txt
+      - run:
+          name: Run backend test suite
+          command: python -m pytest -q
+          working_directory: ~/project/backend
+      - run:
+          name: Compile backend
+          command: python -m compileall -q app tests
+          working_directory: ~/project/backend
+
+  frontend-checks:
+    docker:
+      - image: cimg/node:22.14
+    working_directory: ~/project
+    environment:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - checkout
+      - run:
+          name: Install frontend dependencies
+          command: npm ci
+          working_directory: ~/project/frontend
+      - run:
+          name: Check TypeScript
+          command: npx tsc --noEmit
+          working_directory: ~/project/frontend
+      - run:
+          name: Build production frontend
+          command: npm run build
+          working_directory: ~/project/frontend
+
+workflows:
+  test-and-build:
+    jobs:
+      - backend-tests
+      - frontend-checks
