@@ -91,7 +91,10 @@ export default function CandidateBankPage() {
       await api.updateCandidateProfile(profile.id, { is_active: !profile.is_active });
       setMessage(profile.is_active ? "پروفایل غیرفعال شد." : "پروفایل دوباره فعال شد.");
       await loadData();
-    } catch (err) { setError(err instanceof ApiError ? err.message : "تغییر وضعیت پروفایل ناموفق بود."); }
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) { router.replace("/login"); return; }
+      setError(err instanceof ApiError ? err.message : "تغییر وضعیت پروفایل ناموفق بود.");
+    }
     finally { setSaving(false); }
   }
 
@@ -101,7 +104,10 @@ export default function CandidateBankPage() {
     try {
       await api.addCandidateProfileToExam(selectedExamId, profile.id);
       setMessage(profile.first_name + " " + profile.last_name + " به آزمون اضافه شد. برای ساخت لینک دعوت، وارد مدیریت داوطلبان همان آزمون شوید.");
-    } catch (err) { setError(err instanceof ApiError ? err.message : "افزودن داوطلب به آزمون ناموفق بود."); }
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) { router.replace("/login"); return; }
+      setError(err instanceof ApiError ? err.message : "افزودن داوطلب به آزمون ناموفق بود.");
+    }
     finally { setSaving(false); }
   }
 
@@ -109,7 +115,7 @@ export default function CandidateBankPage() {
 
   return (
     <main className="container stack candidate-bank-page">
-      <section className="card stack">
+      <section id="candidate-create" className="card stack">
         <div>
           <span className="eyebrow">مدیریت منابع انسانی</span>
           <h1 className="title">بانک داوطلبان</h1>
@@ -133,7 +139,7 @@ export default function CandidateBankPage() {
         </form>
       </section>
 
-      <section className="card stack">
+      <section id="candidate-list" className="card stack">
         <div className="section-heading candidate-bank-toolbar">
           <div><h2 className="title" style={{ fontSize: 18 }}>فهرست داوطلبان</h2><p className="subtitle">نتایج جست‌وجو فقط شامل پروفایل‌های سازمان فعلی است.</p></div>
           <button className="btn secondary" onClick={() => void loadData()} disabled={loading}>به‌روزرسانی</button>
@@ -158,7 +164,7 @@ export default function CandidateBankPage() {
                 <div className="candidate-bank-person"><strong>{profile.first_name} {profile.last_name}</strong><span>{profile.email || "بدون ایمیل"}</span><span>{profile.phone || "بدون شماره تلفن"}</span></div>
                 <span className={profile.is_active && !profile.anonymized_at ? "badge candidate-bank-active" : "badge candidate-bank-inactive"}>{profile.anonymized_at ? "ناشناس‌سازی‌شده" : profile.is_active ? "فعال" : "غیرفعال"}</span>
                 <div className="candidate-bank-actions">
-                  <button className="btn secondary" onClick={() => editProfile(profile)} disabled={saving}>ویرایش</button>
+                  <button className="btn secondary" onClick={() => editProfile(profile)} disabled={saving || !!profile.anonymized_at}>ویرایش</button>
                   <button className="btn secondary" onClick={() => void toggleActive(profile)} disabled={saving || !!profile.anonymized_at}>{profile.anonymized_at ? "غیرقابل‌بازیابی" : profile.is_active ? "غیرفعال‌سازی" : "فعال‌سازی"}</button>
                   <button className="btn primary" onClick={() => void addToExam(profile)} disabled={saving || !profile.is_active || !!profile.anonymized_at || !selectedExamId}>افزودن به آزمون</button>
                 </div>

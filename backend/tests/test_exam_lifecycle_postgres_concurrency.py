@@ -65,14 +65,14 @@ async def _seed(session_factory):
         await db.flush()
         question.correct_option_id = option.id
 
-        person = Candidate(
-            exam_id=exam.id,
+        person = await _create_candidate(
+            db,
+            exam.id,
+            user.id,
             first_name="Race",
             last_name="Candidate",
             email="race@example.com",
         )
-        db.add(person)
-        await db.flush()
         link = CandidateLink(
             exam_id=exam.id,
             candidate_id=person.id,
@@ -90,6 +90,30 @@ async def _seed(session_factory):
         db.add(attempt)
         await db.commit()
         return exam.id, user.id, token, attempt.id
+
+
+async def _create_candidate(db, exam_id, created_by, *, first_name, last_name, email):
+    exam = await db.get(Exam, exam_id)
+    profile = models.CandidateProfile(
+        organization_id=exam.organization_id,
+        created_by=created_by,
+        first_name=first_name,
+        last_name=last_name,
+        email=email,
+    )
+    db.add(profile)
+    await db.flush()
+
+    candidate = Candidate(
+        exam_id=exam_id,
+        profile_id=profile.id,
+        first_name=first_name,
+        last_name=last_name,
+        email=email,
+    )
+    db.add(candidate)
+    await db.flush()
+    return candidate
 
 
 def _request():
@@ -268,16 +292,14 @@ def test_postgres_cancellation_cancels_both_open_attempt_states_and_preserves_te
                 exam = await db.get(Exam, exam_id)
                 now = datetime.now(timezone.utc)
 
-                active_candidate = Candidate(
-                    exam_id=exam_id, first_name="Active", last_name="Candidate",
+                active_candidate = await _create_candidate(
+                    db, exam_id, user.id, first_name="Active", last_name="Candidate",
                     email="active@example.test",
                 )
-                terminal_candidate = Candidate(
-                    exam_id=exam_id, first_name="Finished", last_name="Candidate",
+                terminal_candidate = await _create_candidate(
+                    db, exam_id, user.id, first_name="Finished", last_name="Candidate",
                     email="finished@example.test",
                 )
-                db.add_all([active_candidate, terminal_candidate])
-                await db.flush()
                 active_link = CandidateLink(
                     exam_id=exam_id, candidate_id=active_candidate.id,
                     token_hash=hash_token(f"active-{uuid4()}"),
@@ -523,11 +545,15 @@ def test_postgres_hr_attempt_filters_cover_status_recording_and_decision():
             async with session_factory() as db:
                 user = await db.get(HRUser, user_id)
                 candidates = [
-                    Candidate(exam_id=exam_id, first_name="Complete", last_name="Candidate", email="complete@example.com"),
-                    Candidate(exam_id=exam_id, first_name="Incomplete", last_name="Candidate", email="incomplete@example.com"),
+                    await _create_candidate(
+                        db, exam_id, user.id, first_name="Complete", last_name="Candidate",
+                        email="complete@example.com",
+                    ),
+                    await _create_candidate(
+                        db, exam_id, user.id, first_name="Incomplete", last_name="Candidate",
+                        email="incomplete@example.com",
+                    ),
                 ]
-                db.add_all(candidates)
-                await db.flush()
                 links = [
                     CandidateLink(exam_id=exam_id, candidate_id=candidates[0].id, token_hash=hash_token(f"complete-{uuid4()}")),
                     CandidateLink(exam_id=exam_id, candidate_id=candidates[1].id, token_hash=hash_token(f"incomplete-{uuid4()}")),

@@ -8,6 +8,22 @@ import type { OperationsAdmin, OperationsHRUser, Organization } from "@/types/op
 export default function OperationsPage() {
   const router = useRouter();
   const [admin, setAdmin] = useState<OperationsAdmin | null>(null);
+  const [theme, setTheme] = useState<"light" | "dark">("light");
+  const [themeReady, setThemeReady] = useState(false);
+
+  useEffect(() => {
+    const saved = window.localStorage.getItem("okala-hr-theme");
+    const initial = saved === "dark" ? "dark" : "light";
+    setTheme(initial);
+    document.documentElement.dataset.theme = initial;
+    setThemeReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (!themeReady) return;
+    document.documentElement.dataset.theme = theme;
+    window.localStorage.setItem("okala-hr-theme", theme);
+  }, [theme, themeReady]);
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [selectedOrg, setSelectedOrg] = useState("");
   const [hrUsers, setHrUsers] = useState<OperationsHRUser[]>([]);
@@ -118,7 +134,7 @@ export default function OperationsPage() {
             <h1 className="title" style={{ margin: "6px 0" }}>مدیریت سازمان‌ها و حساب‌های HR</h1>
             <p className="subtitle" style={{ margin: 0 }}>مدیر سامانه: {admin?.name}</p>
           </div>
-          <button className="btn secondary" onClick={logout}>خروج</button>
+          <div className="hr-topbar-actions"><button type="button" className="btn secondary hr-theme-toggle" onClick={() => setTheme(current => current === "light" ? "dark" : "light")} aria-label={theme === "light" ? "فعال‌سازی حالت تاریک" : "فعال‌سازی حالت روشن"} aria-pressed={theme === "dark"}><span aria-hidden="true">{theme === "light" ? "☾" : "☀"}</span><span>{theme === "light" ? "حالت تاریک" : "حالت روشن"}</span></button><button className="btn secondary" onClick={logout}>خروج</button></div>
         </header>
 
         {error && <div className="error" role="alert">{error}</div>}
