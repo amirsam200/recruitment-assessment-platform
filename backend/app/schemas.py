@@ -351,6 +351,7 @@ class CandidateCreate(BaseModel):
 
 class CandidateOut(APIModel):
     id: UUID
+    profile_id: UUID | None = None
     first_name: str
     last_name: str
     email: EmailStr | None
