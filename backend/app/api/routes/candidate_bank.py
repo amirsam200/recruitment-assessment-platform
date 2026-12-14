@@ -9,7 +9,7 @@ from ...db import get_db
 from ...dependencies import get_current_hr
 from ...enums import ExamStatus
 from ...errors import api_error
-from ...models import Candidate, CandidateProfile, Exam, HRUser
+from ...models import Candidate, CandidateProfile, HRUser
 from ...schemas import CandidateOut, CandidateProfileCreate, CandidateProfileOut, CandidateProfileUpdate
 from .exams import get_owned_exam
 
@@ -28,8 +28,7 @@ async def _get_profile(
     profile = await db.scalar(stmt)
     if not profile:
         raise api_error("CANDIDATE_PROFILE_NOT_FOUND", "Candidate profile not found.", status.HTTP_404_NOT_FOUND)
-    await db.refresh(membership)
-    return membership
+    return profile
 
 
 @router.get("/candidate-bank", response_model=list[CandidateProfileOut])
