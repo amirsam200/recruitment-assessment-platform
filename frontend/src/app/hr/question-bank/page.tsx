@@ -8,6 +8,7 @@ import type {
   QuestionBankDifficulty,
   QuestionBankItem,
   QuestionBankItemCreate,
+  QuestionBankUsage,
   QuestionCategory,
 } from "@/types/question-bank";
 
@@ -76,6 +77,9 @@ export default function QuestionBankPage() {
   const [selectedQuestionIds, setSelectedQuestionIds] = useState<string[]>([]);
   const [backupCategoryId, setBackupCategoryId] = useState("");
   const [backupDifficulty, setBackupDifficulty] = useState<QuestionBankDifficulty>("MEDIUM");
+  const [usageByItem, setUsageByItem] = useState<Record<string, QuestionBankUsage[]>>({});
+  const [usageExpandedIds, setUsageExpandedIds] = useState<Set<string>>(() => new Set());
+  const [usageLoadingIds, setUsageLoadingIds] = useState<Set<string>>(() => new Set());
 
   const categoryLabels = useMemo(
     () => new Map(categories.map(category => [category.id, getCategoryPath(category.id, categories)])),
@@ -320,6 +324,56 @@ export default function QuestionBankPage() {
       setError(err instanceof Error ? err.message : "افزودن سؤال به آزمون ناموفق بود.");
     }
   }
+
+  async function toggleQuestionUsage(itemId: string) {
+    const isExpanded = usageExpandedIds.has(itemId);
+    if (isExpanded) {
+      setUsageExpandedIds(current => {
+        const next = new Set(current);
+        next.delete(itemId);
+        return next;
+      });
+      return;
+    }
+
+    setUsageExpandedIds(current => new Set(current).add(itemId));
+    if (Object.prototype.hasOwnProperty.call(usageByItem, itemId) || usageLoadingIds.has(itemId)) return;
+
+    setUsageLoadingIds(current => new Set(current).add(itemId));
+    setError("");
+    try {
+      const usage = await api.getQuestionBankUsage(itemId);
+      setUsageByItem(current => ({ ...current, [itemId]: usage }));
+    } catch (err) {
+      setUsageExpandedIds(current => {
+        const next = new Set(current);
+        next.delete(itemId);
+        return next;
+      });
+      if (err instanceof ApiError && err.status === 401) router.replace("/login");
+      else setError(err instanceof Error ? err.message : "دریافت تاریخچه استفاده از سؤال ناموفق بود.");
+    } finally {
+      setUsageLoadingIds(current => {
+        const next = new Set(current);
+        next.delete(itemId);
+        return next;
+      });
+    }
+  }
+
+  function formatUsageDate(value: string) {
+    return new Intl.DateTimeFormat("fa-IR", {
+      dateStyle: "short",
+      timeStyle: "short",
+      timeZone: "Asia/Tehran",
+    }).format(new Date(value));
+  }
+
+  const examStatusLabels: Record<QuestionBankUsage["exam_status"], string> = {
+    CREATED: "پیش‌نویس",
+    PUBLISHED: "منتشرشده",
+    CANCELLED: "لغوشده",
+  };
 
   async function loadSourceExam(examId: string) {
     setSourceExamId(examId);
@@ -569,6 +623,31 @@ export default function QuestionBankPage() {
                   <button className="btn secondary" onClick={() => editItem(item)} disabled={!item.is_active}>ویرایش</button>
                   <button className="btn secondary" onClick={() => void archiveItem(item)} disabled={!item.is_active}>بایگانی</button>
                   <button className="btn primary" onClick={() => void addItemToExam(item)} disabled={!item.is_active || !targetExamId || targetExam?.status !== "CREATED"}>افزودن به آزمون انتخاب‌شده</button>
+                </div>
+                <div>
+                  <button
+                    className="btn secondary"
+                    type="button"
+                    aria-expanded={usageExpandedIds.has(item.id)}
+                    onClick={() => void toggleQuestionUsage(item.id)}
+                  >
+                    {usageLoadingIds.has(item.id) ? "در حال دریافت تاریخچه..." : usageExpandedIds.has(item.id) ? "بستن تاریخچه استفاده" : "مشاهده تاریخچه استفاده"}
+                  </button>
+                  {usageExpandedIds.has(item.id) && !usageLoadingIds.has(item.id) && (
+                    <div className="stack" style={{ marginTop: 10, gap: 8 }}>
+                      {(usageByItem[item.id] ?? []).length === 0 ? (
+                        <p className="muted" style={{ margin: 0 }}>این سؤال هنوز در هیچ آزمونی استفاده نشده است.</p>
+                      ) : (usageByItem[item.id] ?? []).map(usage => (
+                        <div key={usage.exam_id} className="badge" style={{ justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+                          <span>{usage.exam_title}</span>
+                          <small className="muted">
+                            {examStatusLabels[usage.exam_status]} · نخستین افزودن: {formatUsageDate(usage.first_added_at)}
+                            {usage.question_count > 1 ? ` · ${usage.question_count} نسخه در این آزمون` : ""}
+                          </small>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </article>
             ))}
