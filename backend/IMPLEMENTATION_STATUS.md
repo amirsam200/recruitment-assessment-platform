@@ -68,3 +68,40 @@ The MVP is not yet certified for real organizational candidate data. Before prod
 ## Run locally
 
 See [README](README.md), [HR Guide](docs/HR_GUIDE.md), [Architecture](docs/ARCHITECTURE.md), [API Contract](docs/API_CONTRACT.md), [Test Evidence](docs/TEST_EVIDENCE.md), and [PRD Traceability](docs/PRD_TRACEABILITY.md).
+
+
+
+## Authoritative refresh: 2026-12-14 (main after PR #77)
+
+**Current baseline:** `main` at `fcf5bfde20f0749f37141c0d885c1a079357ab36`. This addendum supersedes the older baseline references above where they conflict.
+
+### Five product ideas requested by the product owner
+
+The five ideas discussed for the post-MVP product expansion were **not** the five original core assessment workflows. Their implementation status is:
+
+| Idea | Implementation in main | Relevant PRs | Current status |
+|---|---|---|---|
+| Operations panel and organization-scoped HR accounts | Operations/Admin panel and organization-scoped HR account management | #64 | Implemented and merged |
+| Question bank | Organization-scoped backend, HR UI, transfer to exams, category hierarchy, usage history | #65, #66, #76, #77; image-edit preservation #74 | Implemented and merged; core UX improvements included |
+| Candidate bank | Organization-scoped backend and HR UI, exam attachment, profile snapshot explanation and invitation-flow navigation | #67, #68, #73, #75 | Implemented and merged |
+| Hierarchical HR sidebar | Grouped/collapsible HR navigation integrated with the HR workspace | #70, integrated via #73 | Implemented and merged |
+| Dark mode | HR theme support and persistence | #70, integrated via #73 | Implemented and merged |
+
+**Separate but related:** the content-blind Technical Support role/panel was added in PR #71. It is an additional sixth product capability, not a replacement for any of the five ideas above. It is merged and intentionally restricted from exam content, answers, recordings and candidate contact data.
+
+### Current product baseline additions after the older status snapshot
+
+- Candidate bank and HR interface improvements: #67/#68, consolidated/integrated through #73; #75 clarifies snapshot semantics and next-step navigation.
+- Operations panel and organization-scoped HR accounts: #64.
+- Question bank backend and UI: #65/#66; option-image preservation #74; category hierarchy #76; usage history #77.
+- HR sidebar and dark mode: #70, integrated through #73.
+- Technical Support role: #71.
+- CircleCI backend/frontend checks: #72.
+
+### Current CI evidence
+
+On exact main merge commit `fcf5bfde20f0749f37141c0d885c1a079357ab36`, both CircleCI checks report success: `backend-tests` and `frontend-checks`. This confirms the configured automated suite/build only; it does not certify browser acceptance, live provider behavior, real simultaneous recordings, or production readiness.
+
+### Product scope decision
+
+Continue product-focused work on the HR workflow, candidate/question bank usability, exam experience, and deterministic reporting. Production deployment, storage-provider selection, monitoring, backup/restore operations, and customer legal decisions remain explicitly deferred to Okala's deployment/handover phase. Do not select a provider or invent customer policy on Okala's behalf.
