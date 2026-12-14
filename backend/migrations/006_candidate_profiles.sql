@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS candidate_profiles (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+ALTER TABLE candidate_profiles ADD COLUMN IF NOT EXISTS anonymized_at TIMESTAMPTZ NULL;
 ALTER TABLE candidates ADD COLUMN IF NOT EXISTS profile_id UUID NULL;
 
 -- Legacy rows receive one profile each. We deliberately do not deduplicate

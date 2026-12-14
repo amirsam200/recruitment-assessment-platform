@@ -66,12 +66,7 @@ async def _seed(session_factory):
         question.correct_option_id = option.id
 
         person = await _create_candidate(
-            db,
-            exam.id,
-            user.id,
-            first_name="Race",
-            last_name="Candidate",
-            email="race@example.com",
+            db, exam.id, user.id, first_name="Race", last_name="Candidate", email="race@example.com",
         )
         link = CandidateLink(
             exam_id=exam.id,
