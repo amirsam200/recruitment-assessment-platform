@@ -78,6 +78,7 @@ export default function QuestionBankPage() {
   const [backupCategoryId, setBackupCategoryId] = useState("");
   const [backupDifficulty, setBackupDifficulty] = useState<QuestionBankDifficulty>("MEDIUM");
   const [usageByItem, setUsageByItem] = useState<Record<string, QuestionBankUsage[]>>({});
+  const usageRequestSequence = useRef<Record<string, number>>({});
   const [usageExpandedIds, setUsageExpandedIds] = useState<Set<string>>(() => new Set());
   const [usageLoadingIds, setUsageLoadingIds] = useState<Set<string>>(() => new Set());
 
@@ -319,7 +320,18 @@ export default function QuestionBankPage() {
     setNotice("");
     try {
       await api.addBankQuestionToExam(targetExamId, item.id);
-      setNotice("نسخه مستقل سؤال به آزمون انتخاب‌شده اضافه شد.");
+      usageRequestSequence.current[item.id] = (usageRequestSequence.current[item.id] ?? 0) + 1;
+      setUsageByItem(current => {
+        const next = { ...current };
+        delete next[item.id];
+        return next;
+      });
+      setUsageExpandedIds(current => {
+        const next = new Set(current);
+        next.delete(item.id);
+        return next;
+      });
+      setNotice("نسخه مستقل سؤال به آزمون انتخاب‌شده اضافه شد. تاریخچه استفاده برای دریافت اطلاعات تازه‌سازی شد.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "افزودن سؤال به آزمون ناموفق بود.");
     }
@@ -340,10 +352,14 @@ export default function QuestionBankPage() {
     if (Object.prototype.hasOwnProperty.call(usageByItem, itemId) || usageLoadingIds.has(itemId)) return;
 
     setUsageLoadingIds(current => new Set(current).add(itemId));
+    const requestId = (usageRequestSequence.current[itemId] ?? 0) + 1;
+    usageRequestSequence.current[itemId] = requestId;
     setError("");
     try {
       const usage = await api.getQuestionBankUsage(itemId);
-      setUsageByItem(current => ({ ...current, [itemId]: usage }));
+      if (usageRequestSequence.current[itemId] === requestId) {
+        setUsageByItem(current => ({ ...current, [itemId]: usage }));
+      }
     } catch (err) {
       setUsageExpandedIds(current => {
         const next = new Set(current);

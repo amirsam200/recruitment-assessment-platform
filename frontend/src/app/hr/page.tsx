@@ -17,24 +17,48 @@ export default function HRDashboardPage() {
   const [exams, setExams] = useState<Exam[]>([]);
   const [summary, setSummary] = useState<HRDashboardSummary | null>(null);
   const [loading, setLoading] = useState(true);
+  const [summaryLoading, setSummaryLoading] = useState(true);
+  const [summaryError, setSummaryError] = useState(false);
   const [error, setError] = useState("");
 
   const loadExams = useCallback(async () => {
     setLoading(true);
+    setSummaryLoading(true);
     setError("");
-    try {
-      const [examRows, dashboardSummary] = await Promise.all([api.getExams(), api.getDashboardSummary()]);
-      setExams(examRows);
-      setSummary(dashboardSummary);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        router.replace("/login");
-        return;
-      }
-      setError(err instanceof ApiError ? err.message : "دریافت فهرست آزمون‌ها با مشکل مواجه شد.");
-    } finally {
+    setSummaryError(false);
+
+    const [examResult, summaryResult] = await Promise.allSettled([
+      api.getExams(),
+      api.getDashboardSummary(),
+    ]);
+
+    const authError = [examResult, summaryResult].find(
+      result => result.status === "rejected" && result.reason instanceof ApiError && result.reason.status === 401
+    );
+    if (authError) {
+      router.replace("/login");
       setLoading(false);
+      setSummaryLoading(false);
+      return;
     }
+
+    if (examResult.status === "fulfilled") {
+      setExams(examResult.value);
+    } else {
+      setError(examResult.reason instanceof ApiError
+        ? examResult.reason.message
+        : "دریافت فهرست آزمون‌ها با مشکل مواجه شد.");
+    }
+
+    if (summaryResult.status === "fulfilled") {
+      setSummary(summaryResult.value);
+    } else {
+      setSummary(null);
+      setSummaryError(true);
+    }
+
+    setLoading(false);
+    setSummaryLoading(false);
   }, [router]);
 
   useEffect(() => { void loadExams(); }, [loadExams]);
@@ -56,24 +80,25 @@ export default function HRDashboardPage() {
       <section className="hr-stat-grid" aria-label="آمار عملیاتی">
         <article className="hr-stat-card">
           <div className="hr-stat-top"><span className="hr-stat-icon green">◉</span><span className="hr-stat-label">آزمون‌های فعال</span></div>
-          <strong className="green-text">{loading ? "…" : (summary?.active_exams ?? 0).toLocaleString("fa-IR")}</strong>
+          <strong className="green-text">{summaryLoading ? "…" : summaryError ? "—" : (summary?.active_exams ?? 0).toLocaleString("fa-IR")}</strong>
           <span className="hr-stat-caption">آزمون‌های منتشرشده و آماده پذیرش</span>
         </article>
         <article className="hr-stat-card">
           <div className="hr-stat-top"><span className="hr-stat-icon neutral">♙</span><span className="hr-stat-label">کل داوطلبان</span></div>
-          <strong>{loading ? "…" : (summary?.total_candidates ?? 0).toLocaleString("fa-IR")}</strong>
+          <strong>{summaryLoading ? "…" : summaryError ? "—" : (summary?.total_candidates ?? 0).toLocaleString("fa-IR")}</strong>
           <span className="hr-stat-caption">ثبت‌شده در تمام آزمون‌ها</span>
         </article>
         <article className="hr-stat-card">
           <div className="hr-stat-top"><span className="hr-stat-icon neutral">✓</span><span className="hr-stat-label">تلاش‌های تکمیل‌شده</span></div>
-          <strong>{loading ? "…" : (summary?.completed_attempts ?? 0).toLocaleString("fa-IR")}</strong>
+          <strong>{summaryLoading ? "…" : summaryError ? "—" : (summary?.completed_attempts ?? 0).toLocaleString("fa-IR")}</strong>
           <span className="hr-stat-caption">تحویل‌شده، پایان‌یافته یا قطع‌شده</span>
         </article>
         <article className="hr-stat-card">
           <div className="hr-stat-top"><span className="hr-stat-icon red">◷</span><span className="hr-stat-label">تصمیم‌های در انتظار</span></div>
-          <strong className="red-text">{loading ? "…" : (summary?.pending_decisions ?? 0).toLocaleString("fa-IR")}</strong>
+          <strong className="red-text">{summaryLoading ? "…" : summaryError ? "—" : (summary?.pending_decisions ?? 0).toLocaleString("fa-IR")}</strong>
           <span className="hr-stat-caption">نیازمند بررسی و تصمیم HR</span>
         </article>
+        {summaryError && <p className="muted" role="status">دریافت آمار داشبورد موقتاً ناموفق بود؛ فهرست و مدیریت آزمون‌ها در دسترس است.</p>}
       </section>
 
       <section className="card hr-exams-card stack" id="exams">
