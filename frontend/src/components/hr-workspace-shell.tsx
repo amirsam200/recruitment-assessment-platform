@@ -29,10 +29,16 @@ export function HrWorkspaceShell({ children }: { children: React.ReactNode }) {
   }, [onDashboard, pathname]);
 
   const overviewActive = onDashboard && activeSection === "overview";
-  const examsActive = !onDashboard || activeSection === "exams";
-  const pageTitle = pathname === "/hr/reports"
+  const reportsActive = pathname === "/hr/reports";
+  const questionBankActive = pathname.startsWith("/hr/question-bank");
+  const examsActive = (onDashboard && activeSection === "exams")
+    || pathname.startsWith("/hr/exams")
+    || pathname.startsWith("/hr/attempts");
+  const pageTitle = reportsActive
     ? "گزارش و تحلیل"
-    : onDashboard
+    : questionBankActive
+      ? "بانک سؤالات"
+      : onDashboard
     ? "داشبورد منابع انسانی"
     : pathname.includes("/attempts/")
       ? "بررسی داوطلب"
@@ -64,8 +70,11 @@ export function HrWorkspaceShell({ children }: { children: React.ReactNode }) {
           <Link href="/hr" aria-current={overviewActive ? "page" : undefined} onClick={() => setActiveSection("overview")} className={overviewActive ? "hr-nav-link active" : "hr-nav-link"}>
             <span className="hr-nav-icon">◫</span><span>نمای کلی</span>
           </Link>
-          <Link href="/hr/reports" aria-current={pathname === "/hr/reports" ? "page" : undefined} className={pathname === "/hr/reports" ? "hr-nav-link active" : "hr-nav-link"}>
+          <Link href="/hr/reports" aria-current={reportsActive ? "page" : undefined} className={reportsActive ? "hr-nav-link active" : "hr-nav-link"}>
             <span className="hr-nav-icon">▥</span><span>گزارش و تحلیل</span>
+          </Link>
+          <Link href="/hr/question-bank" aria-current={questionBankActive ? "page" : undefined} className={questionBankActive ? "hr-nav-link active" : "hr-nav-link"}>
+            <span className="hr-nav-icon">▦</span><span>بانک سؤالات</span>
           </Link>
           <Link href="/hr#exams" aria-current={examsActive ? "page" : undefined} onClick={() => setActiveSection("exams")} className={examsActive ? "hr-nav-link active" : "hr-nav-link"}>
             <span className="hr-nav-icon">▤</span><span>آزمون‌ها</span>

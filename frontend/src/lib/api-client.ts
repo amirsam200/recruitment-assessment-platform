@@ -39,6 +39,16 @@ import type {
   OrganizationCreate,
 } from "@/types/ops";
 
+import type {
+  QuestionBankBulkSaveResponse,
+  QuestionBankDifficulty,
+  QuestionBankItem,
+  QuestionBankItemCreate,
+  QuestionBankItemUpdate,
+  QuestionCategory,
+  QuestionCategoryCreate,
+} from "@/types/question-bank";
+
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000/api/v1";
 const API_ORIGIN = new URL(API_BASE).origin;
 
@@ -81,6 +91,12 @@ const API_ERROR_MESSAGES: Record<string, string> = {
   INVALID_OPTIONS: "تعداد گزینه‌های یکی از سؤال‌ها معتبر نیست.",
   INVALID_CORRECT_OPTION: "پاسخ صحیح یکی از سؤال‌ها معتبر نیست.",
   QUESTION_NOT_FOUND: "سؤال موردنظر پیدا نشد.",
+  QUESTION_BANK_ITEM_NOT_FOUND: "سؤال موردنظر در بانک پیدا نشد.",
+  QUESTION_BANK_ITEM_ARCHIVED: "این سؤال در بانک بایگانی شده و قابل استفاده نیست.",
+  QUESTION_BANK_INVALID_ANSWER_KEY: "برای سؤال بانک، یک گزینه صحیح معتبر ثبت نشده است.",
+  INVALID_QUESTION_BANK_UPDATE: "اطلاعات ویرایش سؤال بانک معتبر نیست.",
+  QUESTION_CATEGORY_NOT_FOUND: "دسته‌بندی موردنظر پیدا نشد.",
+  QUESTION_CATEGORY_SLUG_EXISTS: "شناسه این دسته‌بندی قبلاً استفاده شده است.",
   INVALID_QUESTION_TEXT: "متن سؤال معتبر نیست.",
   INVALID_QUESTION_SCORE: "بارم سؤال معتبر نیست.",
   CANDIDATE_NOT_FOUND: "داوطلب موردنظر پیدا نشد.",
@@ -331,6 +347,72 @@ export const api = {
   deleteQuestion: (questionId: string) =>
     request<void>(`/questions/${encodeURIComponent(questionId)}`, {
       method: "DELETE",
+    }),
+
+  // HR Question Bank
+  getQuestionCategories: () =>
+    request<QuestionCategory[]>("/hr/question-categories"),
+
+  createQuestionCategory: (payload: QuestionCategoryCreate) =>
+    request<QuestionCategory>("/hr/question-categories", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  getQuestionBank: (filters?: {
+    search?: string;
+    categoryId?: string;
+    difficulty?: QuestionBankDifficulty;
+    includeArchived?: boolean;
+    limit?: number;
+    offset?: number;
+  }) => {
+    const query = new URLSearchParams();
+    if (filters?.search) query.set("search", filters.search);
+    if (filters?.categoryId) query.set("category_id", filters.categoryId);
+    if (filters?.difficulty) query.set("difficulty", filters.difficulty);
+    if (filters?.includeArchived) query.set("include_archived", "true");
+    if (filters?.limit) query.set("limit", String(filters.limit));
+    if (filters?.offset) query.set("offset", String(filters.offset));
+    const suffix = query.toString();
+    return request<QuestionBankItem[]>("/hr/question-bank" + (suffix ? "?" + suffix : ""));
+  },
+
+  createQuestionBankItem: (payload: QuestionBankItemCreate) =>
+    request<QuestionBankItem>("/hr/question-bank", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  updateQuestionBankItem: (itemId: string, payload: QuestionBankItemUpdate) =>
+    request<QuestionBankItem>("/hr/question-bank/" + encodeURIComponent(itemId), {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+
+  archiveQuestionBankItem: (itemId: string) =>
+    request<QuestionBankItem>("/hr/question-bank/" + encodeURIComponent(itemId) + "/archive", {
+      method: "POST",
+    }),
+
+  addBankQuestionToExam: (examId: string, itemId: string) =>
+    request<Question>("/hr/exams/" + encodeURIComponent(examId) + "/questions/from-bank/" + encodeURIComponent(itemId), {
+      method: "POST",
+    }),
+
+  saveExamQuestionsToBank: (
+    examId: string,
+    questionIds: string[],
+    options?: { categoryId?: string; difficulty?: QuestionBankDifficulty; skill?: string }
+  ) =>
+    request<QuestionBankBulkSaveResponse>("/hr/exams/" + encodeURIComponent(examId) + "/questions/save-to-bank", {
+      method: "POST",
+      body: JSON.stringify({
+        question_ids: questionIds,
+        category_id: options?.categoryId ?? null,
+        difficulty: options?.difficulty ?? "MEDIUM",
+        skill: options?.skill ?? null,
+      }),
     }),
 
   // HR Candidates

@@ -729,3 +729,24 @@ a { color: inherit; }
 .agent-evidence td code{display:block;direction:ltr;text-align:right;color:var(--muted);font-size:9px}
 @keyframes agent-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 @media(max-width:600px){.agent-step{flex-direction:column}.agent-step-kind{flex-basis:auto}}
+
+/* Shared primitives used by operations and question-bank workspaces */
+.grid{display:grid}
+.badge{display:inline-flex;align-items:center;gap:7px;padding:7px 10px;border:1px solid var(--border);border-radius:999px;background:var(--surface-soft);color:var(--text);font-size:11px;font-weight:700}
+.badge.success{color:var(--success);background:var(--success-soft);border-color:#cfe8d9}
+.badge.warning{color:var(--warning);background:var(--warning-soft);border-color:#f0dfbd}
+.question-bank-layout-grid{align-items:start}
+.question-bank-option-row{align-items:center}
+.question-bank-options-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:850px){
+  .question-bank-layout-grid{grid-template-columns:1fr!important}
+  .question-bank-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+@media(max-width:600px){
+  .question-bank-fields-grid,.question-bank-options-grid{grid-template-columns:1fr!important}
+  .question-bank-option-row{grid-template-columns:auto minmax(0,1fr)!important}
+  .question-bank-option-row>button{grid-column:2}
+  .question-bank-filter-grid{grid-template-columns:1fr!important}
+}
+
+.question-bank-option-row input[type="radio"]{width:auto;min-width:16px;height:16px;accent-color:var(--accent)}
