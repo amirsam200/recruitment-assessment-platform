@@ -56,3 +56,6 @@ CREATE INDEX IF NOT EXISTS ix_candidate_profiles_org_phone
 CREATE INDEX IF NOT EXISTS ix_candidate_profiles_org_name
     ON candidate_profiles(organization_id, last_name, first_name);
 CREATE INDEX IF NOT EXISTS ix_candidates_profile ON candidates(profile_id);
+
+ALTER TABLE candidates
+    ADD CONSTRAINT uq_candidate_exam_profile UNIQUE (exam_id, profile_id);
