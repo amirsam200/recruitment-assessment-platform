@@ -329,7 +329,7 @@ export default function QuestionBankPage() {
             <h1 className="title" style={{ margin: "6px 0" }}>بانک سؤالات</h1>
             <p className="subtitle" style={{ margin: 0 }}>سؤال‌ها را یک‌بار بسازید، دسته‌بندی کنید و در آزمون‌های مختلف استفاده کنید.</p>
           </div>
-          <div className="badge success">{activeItems.length} سؤال فعال</div>
+          <div className="badge success">{activeItems.length} سؤال فعال در نتایج بارگذاری‌شده</div>
         </header>
 
         {error && <div className="error" role="alert">{error}</div>}

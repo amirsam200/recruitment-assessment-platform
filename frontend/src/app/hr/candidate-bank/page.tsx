@@ -78,7 +78,10 @@ export default function CandidateBankPage() {
       await api.updateCandidateProfile(profile.id, { is_active: !profile.is_active });
       setMessage(profile.is_active ? "پروفایل غیرفعال شد." : "پروفایل دوباره فعال شد.");
       await loadData();
-    } catch (err) { setError(err instanceof ApiError ? err.message : "تغییر وضعیت پروفایل ناموفق بود."); }
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) { router.replace("/login"); return; }
+      setError(err instanceof ApiError ? err.message : "تغییر وضعیت پروفایل ناموفق بود.");
+    }
     finally { setSaving(false); }
   }
 
@@ -88,7 +91,10 @@ export default function CandidateBankPage() {
     try {
       await api.addCandidateProfileToExam(selectedExamId, profile.id);
       setMessage(profile.first_name + " " + profile.last_name + " به آزمون اضافه شد. برای ساخت لینک دعوت، وارد مدیریت داوطلبان همان آزمون شوید.");
-    } catch (err) { setError(err instanceof ApiError ? err.message : "افزودن داوطلب به آزمون ناموفق بود."); }
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) { router.replace("/login"); return; }
+      setError(err instanceof ApiError ? err.message : "افزودن داوطلب به آزمون ناموفق بود.");
+    }
     finally { setSaving(false); }
   }
 
