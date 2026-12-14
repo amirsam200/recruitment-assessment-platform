@@ -98,6 +98,17 @@ async def update_candidate_profile(
     db: AsyncSession = Depends(get_db),
 ):
     profile = await _get_profile(db, profile_id, user.organization_id, lock=True)
+    if (
+        profile.first_name == "داوطلب"
+        and profile.last_name == "ناشناس"
+        and not profile.email
+        and not profile.phone
+    ):
+        raise api_error(
+            "CANDIDATE_PROFILE_ANONYMIZED",
+            "This profile has passed its retention period and cannot be restored.",
+            status.HTTP_409_CONFLICT,
+        )
     data = payload.model_dump(exclude_unset=True)
     for field, value in data.items():
         setattr(profile, field, value)
