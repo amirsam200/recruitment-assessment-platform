@@ -15,6 +15,8 @@ export default function CandidateBankPage() {
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState("");
   const [includeInactive, setIncludeInactive] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const pageSize = 50;
   const [form, setForm] = useState<CandidateProfileCreate>(emptyForm);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [selectedExamId, setSelectedExamId] = useState("");
@@ -22,17 +24,18 @@ export default function CandidateBankPage() {
   const [error, setError] = useState("");
   const requestSequence = useRef(0);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (offset = 0, append = false) => {
     const requestId = ++requestSequence.current;
     setLoading(true);
     setError("");
     try {
       const [profileRows, examRows] = await Promise.all([
-        api.getCandidateBank({ search: search.trim() || undefined, includeInactive, limit: 100 }),
+        api.getCandidateBank({ search: search.trim() || undefined, includeInactive, limit: pageSize, offset }),
         api.getExams(),
       ]);
       if (requestId !== requestSequence.current) return;
-      setProfiles(profileRows);
+      setProfiles(current => append ? [...current, ...profileRows] : profileRows);
+      setHasMore(profileRows.length === pageSize);
       setExams(examRows);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) { router.replace("/login"); return; }
@@ -163,6 +166,7 @@ export default function CandidateBankPage() {
             ))}
           </div>
         )}
+        {!loading && hasMore && <button className="btn secondary" type="button" onClick={() => void loadData(profiles.length, true)} disabled={loading}>نمایش ۵۰ داوطلب بعدی</button>}
       </section>
     </main>
   );
