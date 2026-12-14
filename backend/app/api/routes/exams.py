@@ -10,7 +10,7 @@ from ...db import get_db
 from ...dependencies import get_current_hr
 from ...enums import AttemptStatus, ExamStatus
 from ...errors import api_error
-from ...models import Attempt, Candidate, CandidateLink, Exam, HRUser, Option, Question
+from ...models import Attempt, Candidate, CandidateProfile, CandidateLink, Exam, HRUser, Option, Question
 from ...schemas import (
     CandidateCreate,
     CandidateLinkOut,
@@ -379,7 +379,21 @@ async def create_candidate(exam_id: UUID, payload: CandidateCreate, user: HRUser
     exam = await get_owned_exam(db, exam_id, user)
     if exam.status == ExamStatus.CANCELLED:
         raise api_error("EXAM_CANCELLED", "Cannot add candidates to a cancelled exam.")
-    candidate = Candidate(exam_id=exam.id, **payload.model_dump())
+    profile = CandidateProfile(
+        organization_id=user.organization_id,
+        created_by=user.id,
+        **payload.model_dump(),
+    )
+    db.add(profile)
+    await db.flush()
+    candidate = Candidate(
+        exam_id=exam.id,
+        profile_id=profile.id,
+        first_name=profile.first_name,
+        last_name=profile.last_name,
+        email=profile.email,
+        phone=profile.phone,
+    )
     db.add(candidate)
     await db.commit()
     await db.refresh(candidate)
