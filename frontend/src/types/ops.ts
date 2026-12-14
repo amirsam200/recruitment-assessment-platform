@@ -2,6 +2,7 @@ export type OperationsAdmin = {
   id: string;
   username: string;
   name: string;
+  role: "OPS_ADMIN" | "TECH_SUPPORT";
 };
 
 export type Organization = {
@@ -28,4 +29,35 @@ export type OperationsHRUserCreate = {
   username: string;
   password: string;
   name: string;
+};
+
+export type OperationsSupportUser = {
+  id: string;
+  username: string;
+  name: string;
+  role: "TECH_SUPPORT";
+  is_active: boolean;
+};
+
+export type OperationsSupportUserCreate = {
+  username: string;
+  password: string;
+  name: string;
+};
+
+export type SupportHealth = {
+  checked_at: string;
+  application: "healthy" | "degraded";
+  database: "healthy" | "unavailable";
+  storage_backend: string;
+  storage_configuration: "configured" | "incomplete" | "unsupported";
+  storage_access: "available" | "unavailable" | "not_verified";
+};
+
+export type SupportEvent = {
+  error_id: string;
+  occurred_at: string;
+  method: string;
+  route: string;
+  exception_type: string;
 };
