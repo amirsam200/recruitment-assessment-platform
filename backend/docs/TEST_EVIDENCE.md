@@ -4,13 +4,13 @@
 
 ## ۱. آخرین main که پیش از ممیزی تأیید شد
 
-- Commit: `4b7c2f71234611d633436559e015c5e19cc85452` (ادغام PR #43).
-- Backend CI: موفق، Run ID `49105677782`.
-- Frontend CI: موفق، Run ID `49105677748`.
+- Commit: `bbd77162d32067bdf5fe5cc41ca404a219f59b55` (ادغام PR #48، پس از PR #46).
+- Backend CI: موفق، PR Run ID `49118430000`.
+- Frontend CI: موفق، PR Run ID `49118429931`.
 - Backend workflow شامل pytest روی PostgreSQL 16 و compileall است.
 - Frontend workflow شامل نصب وابستگی‌ها، TypeScript check و Next.js production build است.
 
-**مهم:** این CI مربوط به Commit اصلی است و تغییرات جدید شاخه ممیزی/Retention هنوز باید CI مستقل خود را بگذرانند.
+**مهم:** این CI مربوط به Commit اصلی `main` است. PRهای سخت‌سازی Storage و S3 در شاخه‌های Draft جداگانه هستند و هنوز جزو `main` نیستند.
 
 ## ۲. شواهد دستی تأییدشده توسط کاربر
 
@@ -125,3 +125,31 @@ npm.cmd run build
 .\.venv\Scripts\python.exe scripts/load_test.py --smoke --long
 ~~~
 
+
+
+## ۱۰. شواهد شاخه‌های Storage (هنوز ادغام‌نشده)
+
+این PRها به‌صورت زنجیره‌ای و Draft ساخته شده‌اند؛ هیچ‌کدام هنوز در `main` ادغام نشده‌اند.
+
+### PR #49: Storage Hardening
+- Backend CI روی آخرین head آن موفق شد: Run ID `49120053718`.
+- Frontend CI روی آخرین head آن موفق شد: Run ID `49120053683`.
+- پوشش: مسیر مطلق تصاویر/ضبط‌ها، پاک‌سازی فایل موقت، Storage Audit تصاویر و تست حفظ تصویر در Retention.
+- این شواهد به فایل‌ها/دیتابیس محلی کاربر دسترسی نداشته‌اند.
+
+### PR #50: Storage Adapter
+- Backend CI موفق: Run ID `49120817696`، تعداد ۳۲۸ تست موفق.
+- Frontend CI موفق: Run ID `49120817751`، TypeScript و production build موفق.
+- پوشش: LocalFilesystemStorage، قرارداد StorageBackend، مسیرهای Candidate/HR/Retention و تحویل تصویر با حفظ URLهای فعلی.
+
+### PR #51: S3-compatible adapter و migration utility
+- S3 adapter هم با Fake S3 و هم با یک S3-compatible server واقعی (PGSTY Silo، فورک جامعه‌محور MinIO) تست می‌شود.
+- تست یکپارچه واقعی، chunk retry/conflict، assembly، presigned redirect، HTTP Range، تصویر، conditional no-overwrite، SHA-256 verification و حذف versioned objects را پوشش می‌دهد.
+- migration utility به‌صورت Dry Run پیش‌فرض طراحی شده، DB reference preflight، idempotent no-overwrite و read-back SHA-256 دارد؛ `--apply` نیازمند `--confirm-quiesced` است.
+- **هیچ فایل محلی کاربر، دیتابیس محلی یا Bucket مقصدی برای این PR مهاجرت داده نشده است.**
+- آخرین head کد و تست PR #51: `b263d3226db231ef57d4cc5831fb2e7b4544526d`.
+- Backend PR CI: موفق، Run ID `49124497792`؛ اجرای pytest: **۳۶۳ passed**، سپس compileall موفق.
+- Frontend PR CI: موفق، Run ID `49124497703`؛ TypeScript و Next.js production build موفق.
+- Push CI همان head نیز موفق است: Backend `49124491234` و Frontend `49124491191`.
+- Silo یک پیاده‌سازی S3-compatible واقعی است، اما این آزمون به‌معنای تأیید AWS S3، Cloudflare R2 یا Provider نهایی نیست.
+- پیش از انتخاب Provider باید endpoint واقعی مقصد، IAM، CORS/Range، signed URL، versioning، lifecycle، backup/restore و آزمون مرورگر در محیط هدف بررسی شوند.

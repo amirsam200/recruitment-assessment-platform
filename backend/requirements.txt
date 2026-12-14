@@ -11,4 +11,5 @@ httpx>=0.28,<1
 openpyxl>=3.1,<4
 cryptography>=44,<47
 Pillow>=11.0,<13
+boto3>=1.44,<2
 tzdata>=2025.2,<2027

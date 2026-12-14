@@ -77,9 +77,9 @@ python scripts/seed_demo.py
 
 ## Storage adapter
 
-- قرارداد `StorageBackend` و Adapter فعلی `LocalFilesystemStorage` در `app/services/storage.py` قرار دارند.
-- جریان Candidate، پخش HR، آپلود/تحویل تصویر و حذف Retention از طریق Adapter فایل‌ها را مدیریت می‌کنند.
-- در این نسخه فقط Local Filesystem فعال است؛ اضافه‌کردن Object Storage نیازمند Adapter مستقل و تست سازگاری آن است.
+- قرارداد `StorageBackend` و دو Adapter آن، `LocalFilesystemStorage` و `S3CompatibleStorage`، در `app/services/storage.py` قرار دارند.
+- جریان Candidate، پخش HR، آپلود/تحویل تصویر، Retention و Storage Audit از طریق Adapter اجرا می‌شوند.
+- Local Filesystem پیش‌فرض است. برای AWS S3 یا سرویس S3-compatible، با `STORAGE_BACKEND=s3` و تنظیم `S3_*` می‌توان Adapter ابری را فعال کرد. Bucket، IAM، endpoint، Backup/Restore و Lifecycle باید در محیط مقصد پیکربندی شوند.
 
 ## Image upload
 
@@ -87,12 +87,12 @@ python scripts/seed_demo.py
 - `multipart/form-data` با فیلد `file`
 - JPEG، PNG و WebP معتبر، حداکثر ۵ مگابایت
 - ذخیره در مسیر مطلق و canonical `IMAGE_UPLOAD_DIR` و ارائه از مسیر `GET /uploads/{filename}`
-- در Production، هر دو مسیر `RECORDINGS_DIR` و `IMAGE_UPLOAD_DIR` باید صریحاً به‌صورت مطلق تنظیم شوند.
+- در Production با Storage محلی، هر دو مسیر `RECORDINGS_DIR` و `IMAGE_UPLOAD_DIR` باید صریحاً به‌صورت مطلق تنظیم شوند. با S3، تنظیمات `S3_*` جایگزین این مسیرها می‌شوند.
 - فقط HR احرازشده اجازه آپلود دارد؛ دریافت تصویر مانند رفتار قبلی StaticFiles با داشتن URL عمومی است.
 
 ## Recording
 
-فایل‌های ضبط در MVP روی دیسک محلی و در مسیر `RECORDINGS_DIR` ذخیره می‌شوند. ضبط دوربین و صفحه segmentهای مستقل دارند. وضعیت segment ناقص نباید به‌عنوان COMPLETE گزارش شود. این پیاده‌سازی هنوز جایگزین object storage، پشتیبان‌گیری و سیاست نگهداری Production نیست.
+با `STORAGE_BACKEND=local` فایل‌های ضبط روی دیسک محلی در `RECORDINGS_DIR` ذخیره می‌شوند. با `STORAGE_BACKEND=s3` ضبط‌ها و تصاویر در Bucket خصوصی نگهداری می‌شوند و فایل نهایی با URL امضاشده تحویل داده می‌شود. هیچ Provider یا Bucket واقعی در مخزن پیکربندی نشده است؛ راهنمای کامل در `docs/STORAGE_OPERATIONS.md` آمده است.
 
 برای گزارش فقط‌خواندنیِ تطابق فایل‌ها و رکوردهای دیتابیس، از پوشه `backend` اجرا کنید:
 
@@ -110,7 +110,7 @@ python -m scripts.storage_audit --json
 .\.venv\Scripts\python.exe -m scripts.cleanup_recording_temp_files --apply
 ```
 
-فقط فایل‌های موقت شناخته‌شده قدیمی‌تر از ۲۴ ساعت در حالت `--apply` حذف می‌شوند؛ فایل‌های ضبط نهایی و تصاویر آزمون حذف نمی‌شوند.
+در حالت محلی، فقط فایل‌های موقت شناخته‌شده قدیمی‌تر از ۲۴ ساعت حذف می‌شوند؛ در حالت S3، Multipart Uploadهای ناقص قدیمی Abort می‌شوند. فایل‌های ضبط نهایی و تصاویر آزمون حذف نمی‌شوند.
 
 ## AI
 

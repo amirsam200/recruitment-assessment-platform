@@ -8,7 +8,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import Answer, Attempt, AttemptQuestion, Candidate, CandidateLink, Event, Exam, Recording
-from .storage import LocalFilesystemStorage, get_storage
+from .storage import LocalFilesystemStorage, get_storage, run_storage
 
 
 RETENTION_DAYS = 90
@@ -120,7 +120,7 @@ async def cleanup_expired_data(
             continue
 
         for recording in recordings:
-            removed = storage.delete_recording_artifacts(recording)
+            removed = await run_storage(storage.delete_recording_artifacts, recording)
             totals["deleted_files"] = int(totals["deleted_files"]) + removed
 
         if attempt_ids:

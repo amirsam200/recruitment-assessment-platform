@@ -116,7 +116,7 @@
 
 ## ۷. گپ‌های محیطی و عملیاتی
 
-1. **ذخیره‌سازی پایدار:** ضبط و تصاویر فعلاً فایل محلی‌اند. برای چند instance یا تحمل خرابی میزبان، Object Storage/volume مشترک، backup و restore لازم است.
+1. **ذخیره‌سازی پایدار:** Local Filesystem حالت پیش‌فرض است و Adapter سازگار با S3 نیز پیاده‌سازی شده؛ اما Bucket/Provider، IAM، endpoint قابل دسترسی از مرورگر، backup/restore، lifecycle و مهاجرت داده در محیط مقصد پیکربندی و اعتبارسنجی نشده‌اند. برای Production چند instance، S3 خصوصی یا shared volume پایدار به‌همراه Backup/Restore آزموده‌شده لازم است.
 2. **Login throttling مشترک:** شمارنده فعلی process-local است؛ برای چند worker/instance به Redis یا ذخیره مشترک نیاز دارد.
 3. **Scheduler نگهداری:** اجرای روزانه scripts.run_retention_cleanup --apply با Task Scheduler/cron، هویت اجرایی، log، هشدار شکست و گزارش حذف‌ها باید در مقصد تنظیم شود.
 4. **Scheduler انقضا:** انقضای تلاش‌ها عمدتاً lazy است؛ Job پس‌زمینه و مانیتورینگ وضعیت stale باید تعریف شود.

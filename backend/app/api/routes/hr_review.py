@@ -5,7 +5,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from ...services.storage import get_storage
+from ...services.storage import get_storage, run_storage
 from ...db import get_db
 from ...dependencies import get_current_hr
 from ...enums import AttemptStatus, ExamStatus, HRDecisionValue, RecordingStatus
@@ -216,7 +216,7 @@ async def recording_file(recording_id: UUID, user: HRUser = Depends(get_current_
     if not recording.storage_key:
         raise api_error("RECORDING_INCOMPLETE", "No playable recording is available.", status.HTTP_404_NOT_FOUND)
     try:
-        return get_storage().recording_response(recording.storage_key)
+        return await run_storage(get_storage().recording_response, recording.storage_key)
     except (FileNotFoundError, ValueError):
         raise api_error("RECORDING_NOT_FOUND", "Recording file not found.", status.HTTP_404_NOT_FOUND)
 

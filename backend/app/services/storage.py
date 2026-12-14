@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 from pathlib import Path
+from functools import lru_cache
 import mimetypes
 from typing import Protocol
 from uuid import UUID
 
 from fastapi.responses import FileResponse
 from starlette.responses import Response
+from starlette.concurrency import run_in_threadpool
 
 from ..config import get_settings, resolve_storage_dir
 from ..models import Recording
@@ -40,6 +42,9 @@ class StorageBackend(Protocol):
     def recording_response(self, storage_key: str) -> Response: ...
     def save_image(self, filename: str, content: bytes) -> None: ...
     def image_response(self, filename: str) -> Response: ...
+    def audit_storage(self, recordings: list[Recording], image_references: list[tuple[str, str, str | None]]) -> dict: ...
+    def stale_temp_report(self, older_than_seconds: int) -> dict: ...
+    def cleanup_stale_temp_files(self, older_than_seconds: int) -> dict: ...
 
 
 class LocalFilesystemStorage:
@@ -165,12 +170,57 @@ class LocalFilesystemStorage:
             path, media_type=media_type, content_disposition_type="inline"
         )
 
+    def audit_storage(
+        self,
+        recordings: list[Recording],
+        image_references: list[tuple[str, str, str | None]],
+    ) -> dict:
+        from .storage_audit import audit_image_storage, audit_recording_storage
 
+        recording_report = audit_recording_storage(self.recordings_root, recordings)
+        image_report = audit_image_storage(self.images_root, image_references)
+        return {
+            "recordings": recording_report,
+            "images": image_report,
+            "has_issues": recording_report["has_issues"] or image_report["has_issues"],
+        }
+
+    def stale_temp_report(self, older_than_seconds: int) -> dict:
+        from .storage_audit import audit_recording_storage
+
+        report = audit_recording_storage(
+            self.recordings_root, [], older_than_seconds=older_than_seconds
+        )
+        stale = report["stale_temporary_files"]
+        return {
+            "files": stale,
+            "files_would_be_removed": len(stale),
+            "bytes_would_be_removed": sum(item["bytes"] for item in stale),
+            "files_retained": len(report["temporary_files"]) - len(stale),
+            "age_threshold_seconds": older_than_seconds,
+        }
+
+    def cleanup_stale_temp_files(self, older_than_seconds: int) -> dict:
+        from .recording_chunks import cleanup_stale_recording_temp_files
+
+        return cleanup_stale_recording_temp_files(
+            self.recordings_root, older_than_seconds=older_than_seconds
+        )
+
+
+@lru_cache(maxsize=1)
 def get_storage() -> StorageBackend:
-    """Return the configured storage adapter.
-
-    Local filesystem remains the only configured adapter in this release.
-    Future adapters must implement StorageBackend and preserve its semantics.
-    """
+    """Return the configured storage adapter."""
     settings = get_settings()
-    return LocalFilesystemStorage(settings.RECORDINGS_DIR, settings.IMAGE_UPLOAD_DIR)
+    if settings.STORAGE_BACKEND == "local":
+        return LocalFilesystemStorage(settings.RECORDINGS_DIR, settings.IMAGE_UPLOAD_DIR)
+    if settings.STORAGE_BACKEND == "s3":
+        from .s3_storage import S3CompatibleStorage
+
+        return S3CompatibleStorage(settings)
+    raise RuntimeError(f"Unsupported STORAGE_BACKEND: {settings.STORAGE_BACKEND}")
+
+
+async def run_storage(method, *args, **kwargs):
+    """Run synchronous local/S3 SDK operations outside the ASGI event loop."""
+    return await run_in_threadpool(method, *args, **kwargs)

@@ -5,7 +5,7 @@ import warnings
 from fastapi import APIRouter, Depends, File, UploadFile, status
 from PIL import Image, UnidentifiedImageError
 
-from ...services.storage import get_storage
+from ...services.storage import get_storage, run_storage
 from ...dependencies import get_current_hr
 from ...errors import api_error
 from ...models import HRUser
@@ -70,7 +70,7 @@ async def upload_image(
         )
 
     filename = f"{uuid4().hex}{extension}"
-    get_storage().save_image(filename, content)
+    await run_storage(get_storage().save_image, filename, content)
 
     return {
         "filename": filename,

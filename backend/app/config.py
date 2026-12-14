@@ -1,6 +1,7 @@
 from functools import lru_cache
 import os
 from pathlib import Path
+import tempfile
 
 from dotenv import load_dotenv
 
@@ -57,6 +58,18 @@ class Settings:
     # Always expose absolute paths so every storage consumer uses canonical roots.
     RECORDINGS_DIR: str = str(resolve_storage_dir(os.getenv("RECORDINGS_DIR", "./recordings")))
     IMAGE_UPLOAD_DIR: str = str(resolve_storage_dir(os.getenv("IMAGE_UPLOAD_DIR", "./uploads")))
+    STORAGE_BACKEND: str = os.getenv("STORAGE_BACKEND", "local").strip().lower()
+    S3_ENDPOINT_URL: str | None = (os.getenv("S3_ENDPOINT_URL") or "").strip() or None
+    S3_REGION: str = os.getenv("S3_REGION", "us-east-1").strip()
+    S3_BUCKET: str = os.getenv("S3_BUCKET", "").strip()
+    S3_ASSEMBLY_TEMP_DIR: str = os.getenv("S3_ASSEMBLY_TEMP_DIR", tempfile.gettempdir())
+    S3_ASSEMBLY_TEMP_DIR_CONFIGURED: bool = bool(os.getenv("S3_ASSEMBLY_TEMP_DIR"))
+    S3_ACCESS_KEY_ID: str | None = os.getenv("S3_ACCESS_KEY_ID") or None
+    S3_SECRET_ACCESS_KEY: str | None = os.getenv("S3_SECRET_ACCESS_KEY") or None
+    S3_SESSION_TOKEN: str | None = os.getenv("S3_SESSION_TOKEN") or None
+    S3_ADDRESSING_STYLE: str = os.getenv("S3_ADDRESSING_STYLE", "path").strip().lower()
+    S3_RECORDING_URL_TTL_SECONDS: int = int(os.getenv("S3_RECORDING_URL_TTL_SECONDS", "3600"))
+    S3_IMAGE_URL_TTL_SECONDS: int = int(os.getenv("S3_IMAGE_URL_TTL_SECONDS", "300"))
     CONSENT_VERSION: str = os.getenv("CONSENT_VERSION", "v1")
     ADMIN_USERNAME: str = os.getenv("ADMIN_USERNAME", "admin")
     ADMIN_PASSWORD: str = _required("ADMIN_PASSWORD")
@@ -81,16 +94,45 @@ def validate_security_settings(settings: Settings) -> None:
         problems.append("DATABASE_URL must not use the development database credentials")
     if not settings.ALLOWED_ORIGINS or any(not origin.startswith("https://") for origin in settings.ALLOWED_ORIGINS):
         problems.append("ALLOWED_ORIGINS must contain only HTTPS frontend origins in production")
-    if (
-        not getattr(settings, "RECORDINGS_DIR_CONFIGURED", False)
-        or not Path(getattr(settings, "RECORDINGS_DIR", "")).expanduser().is_absolute()
-    ):
-        problems.append("RECORDINGS_DIR must be an explicitly configured absolute path in production")
-    if (
-        not getattr(settings, "IMAGE_UPLOAD_DIR_CONFIGURED", False)
-        or not Path(getattr(settings, "IMAGE_UPLOAD_DIR", "")).expanduser().is_absolute()
-    ):
-        problems.append("IMAGE_UPLOAD_DIR must be an explicitly configured absolute path in production")
+    storage_backend = getattr(settings, "STORAGE_BACKEND", "local")
+    if storage_backend == "local":
+        if (
+            not getattr(settings, "RECORDINGS_DIR_CONFIGURED", False)
+            or not Path(getattr(settings, "RECORDINGS_DIR", "")).expanduser().is_absolute()
+        ):
+            problems.append("RECORDINGS_DIR must be an explicitly configured absolute path in production")
+        if (
+            not getattr(settings, "IMAGE_UPLOAD_DIR_CONFIGURED", False)
+            or not Path(getattr(settings, "IMAGE_UPLOAD_DIR", "")).expanduser().is_absolute()
+        ):
+            problems.append("IMAGE_UPLOAD_DIR must be an explicitly configured absolute path in production")
+    elif storage_backend == "s3":
+        if not getattr(settings, "S3_BUCKET", "").strip():
+            problems.append("S3_BUCKET must be configured when STORAGE_BACKEND=s3")
+        endpoint = getattr(settings, "S3_ENDPOINT_URL", None)
+        if endpoint and not endpoint.startswith("https://"):
+            problems.append("S3_ENDPOINT_URL must use HTTPS in production")
+        access_key = getattr(settings, "S3_ACCESS_KEY_ID", None)
+        secret_key = getattr(settings, "S3_SECRET_ACCESS_KEY", None)
+        if bool(access_key) != bool(secret_key):
+            problems.append("S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY must be configured together")
+        if getattr(settings, "S3_SESSION_TOKEN", None) and not (access_key and secret_key):
+            problems.append("S3_SESSION_TOKEN requires S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY")
+        if not getattr(settings, "S3_REGION", "").strip():
+            problems.append("S3_REGION must be configured when STORAGE_BACKEND=s3")
+        if (
+            not getattr(settings, "S3_ASSEMBLY_TEMP_DIR_CONFIGURED", False)
+            or not Path(getattr(settings, "S3_ASSEMBLY_TEMP_DIR", "")).expanduser().is_absolute()
+        ):
+            problems.append("S3_ASSEMBLY_TEMP_DIR must be an explicitly configured absolute path in production")
+        if getattr(settings, "S3_ADDRESSING_STYLE", "path") not in {"path", "virtual"}:
+            problems.append("S3_ADDRESSING_STYLE must be either path or virtual")
+        if not 60 <= getattr(settings, "S3_RECORDING_URL_TTL_SECONDS", 3600) <= 86400:
+            problems.append("S3_RECORDING_URL_TTL_SECONDS must be between 60 and 86400")
+        if not 60 <= getattr(settings, "S3_IMAGE_URL_TTL_SECONDS", 300) <= 3600:
+            problems.append("S3_IMAGE_URL_TTL_SECONDS must be between 60 and 3600")
+    else:
+        problems.append("STORAGE_BACKEND must be either local or s3")
 
     if problems:
         raise RuntimeError("Unsafe production configuration: " + "; ".join(problems))

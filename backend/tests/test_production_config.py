@@ -18,6 +18,18 @@ def make_settings(**overrides):
         "RECORDINGS_DIR_CONFIGURED": True,
         "IMAGE_UPLOAD_DIR": str(Path.cwd() / "var" / "lib" / "okala" / "uploads"),
         "IMAGE_UPLOAD_DIR_CONFIGURED": True,
+        "STORAGE_BACKEND": "local",
+        "S3_BUCKET": "",
+        "S3_ENDPOINT_URL": None,
+        "S3_REGION": "us-east-1",
+        "S3_ASSEMBLY_TEMP_DIR": "/srv/okala/tmp",
+        "S3_ASSEMBLY_TEMP_DIR_CONFIGURED": True,
+        "S3_ACCESS_KEY_ID": None,
+        "S3_SECRET_ACCESS_KEY": None,
+        "S3_SESSION_TOKEN": None,
+        "S3_ADDRESSING_STYLE": "path",
+        "S3_RECORDING_URL_TTL_SECONDS": 3600,
+        "S3_IMAGE_URL_TTL_SECONDS": 300,
     }
     values.update(overrides)
     return SimpleNamespace(**values)
@@ -25,6 +37,50 @@ def make_settings(**overrides):
 
 def test_production_settings_accept_strong_unique_values():
     validate_security_settings(make_settings())
+
+
+def test_s3_production_settings_accept_https_private_bucket_and_role_credentials():
+    validate_security_settings(
+        make_settings(
+            STORAGE_BACKEND="s3",
+            S3_BUCKET="okala-private",
+            S3_ENDPOINT_URL="https://s3.example.test",
+        )
+    )
+
+
+def test_s3_production_does_not_require_local_storage_paths():
+    validate_security_settings(
+        make_settings(
+            STORAGE_BACKEND="s3",
+            S3_BUCKET="okala-private",
+            RECORDINGS_DIR="relative-recordings",
+            RECORDINGS_DIR_CONFIGURED=False,
+            IMAGE_UPLOAD_DIR="relative-uploads",
+            IMAGE_UPLOAD_DIR_CONFIGURED=False,
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"STORAGE_BACKEND": "unknown"},
+        {"STORAGE_BACKEND": "s3", "S3_BUCKET": ""},
+        {"STORAGE_BACKEND": "s3", "S3_BUCKET": "okala-private", "S3_ENDPOINT_URL": "http://minio:9000"},
+        {"STORAGE_BACKEND": "s3", "S3_BUCKET": "okala-private", "S3_ACCESS_KEY_ID": "only-key"},
+        {"STORAGE_BACKEND": "s3", "S3_BUCKET": "okala-private", "S3_SESSION_TOKEN": "token"},
+        {"STORAGE_BACKEND": "s3", "S3_BUCKET": "okala-private", "S3_REGION": ""},
+        {"STORAGE_BACKEND": "s3", "S3_BUCKET": "okala-private", "S3_ASSEMBLY_TEMP_DIR_CONFIGURED": False},
+        {"STORAGE_BACKEND": "s3", "S3_BUCKET": "okala-private", "S3_ASSEMBLY_TEMP_DIR": "relative-tmp"},
+        {"STORAGE_BACKEND": "s3", "S3_BUCKET": "okala-private", "S3_ADDRESSING_STYLE": "auto"},
+        {"STORAGE_BACKEND": "s3", "S3_BUCKET": "okala-private", "S3_RECORDING_URL_TTL_SECONDS": 10},
+        {"STORAGE_BACKEND": "s3", "S3_BUCKET": "okala-private", "S3_IMAGE_URL_TTL_SECONDS": 4000},
+    ],
+)
+def test_s3_production_settings_reject_unsafe_configuration(overrides):
+    with pytest.raises(RuntimeError, match="Unsafe production configuration"):
+        validate_security_settings(make_settings(**overrides))
 
 
 @pytest.mark.parametrize(

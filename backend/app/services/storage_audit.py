@@ -75,7 +75,11 @@ def audit_image_storage(
     }
 
 
-def audit_recording_storage(root: Path, recordings: Iterable[object]) -> dict:
+def audit_recording_storage(
+    root: Path,
+    recordings: Iterable[object],
+    older_than_seconds: int = TEMP_FILE_MAX_AGE_SECONDS,
+) -> dict:
     """Read-only consistency report for recording metadata and local files."""
     root = Path(root).resolve()
     rows = list(recordings)
@@ -163,7 +167,7 @@ def audit_recording_storage(root: Path, recordings: Iterable[object]) -> dict:
 
     stale_temporary_files: list[dict] = []
     temporary_files: list[dict] = []
-    cutoff = time.time() - TEMP_FILE_MAX_AGE_SECONDS
+    cutoff = time.time() - max(0, older_than_seconds)
     if root.is_dir():
         for item in root.rglob("*"):
             if not item.is_file() or item.is_symlink() or not item.name.startswith(TEMP_FILE_PREFIXES):
@@ -194,6 +198,7 @@ def audit_recording_storage(root: Path, recordings: Iterable[object]) -> dict:
         "recordings_missing_storage_keys": missing_storage_keys,
         "invalid_storage_keys": invalid_storage_keys,
         "orphan_final_files": orphan_final_files,
+        "orphan_noncurrent_recording_versions": [],
         "pending_chunk_directories": pending_chunk_dirs,
         "orphan_chunk_directories": orphan_chunk_dirs,
         "stale_chunk_directories": stale_chunk_dirs,

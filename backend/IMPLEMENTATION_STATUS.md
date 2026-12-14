@@ -1,6 +1,6 @@
 # Okala MVP: Current Implementation Status
 
-**Current baseline:** `main` at `4b7c2f71234611d633436559e015c5e19cc85452` (PR #43 merged).
+**Current baseline:** `main` at `bbd77162d32067bdf5fe5cc41ca404a219f59b55` (PR #48 merged).
 
 This document separates implemented MVP behavior from acceptance evidence and production deployment readiness. The complete requirement-by-requirement matrix is [PRD_TRACEABILITY.md](docs/PRD_TRACEABILITY.md).
 
@@ -23,10 +23,11 @@ This document separates implemented MVP behavior from acceptance evidence and pr
 
 ## Current validation baseline
 
-- Main baseline for this PR: `4b7c2f71234611d633436559e015c5e19cc85452` (PR #46 includes the HR Investigator Agent).
-- Backend CI on this exact commit: successful, run `49105677782`.
-- Frontend CI on this exact commit: successful, run `49105677748`.
-- The CI evidence above is for the main baseline. The audit branch head `0c2db016517f14c0866bb428fe17c3b507228502` also passed Backend run `49118158179` and Frontend run `49118158162`.
+- Main baseline for this PR: `bbd77162d32067bdf5fe5cc41ca404a219f59b55` (PR #48; includes PR #46 Investigator Agent and PR #48 retention/traceability).
+- Backend CI on this exact commit: successful, PR run `49118430000`.
+- Frontend CI on this exact commit: successful, PR run `49118429931`.
+- Storage hardening PR #49 and Storage Adapter PR #50 are stacked Draft PRs, not yet in main; their latest validated CI is recorded in `docs/TEST_EVIDENCE.md`.
+- S3 adapter and migration work is in stacked Draft PR #51; provider compatibility and current-head CI remain separate gates.
 - User-confirmed manual checks include identity matching, unsupported-browser message, skip, partial submission/scoring, 180-second Idle, cancellation/unpublish behavior, HR filters, inline recording playback, Excel download, and retention dry run.
 
 ## Scope and evidence caveats
@@ -52,13 +53,13 @@ These capabilities are product bonuses, not extra baseline-compliance points. AI
 
 The MVP is not yet certified for real organizational candidate data. Before production use:
 
-1. Move recordings and images to durable shared object storage or a properly managed persistent volume.
+1. Configure the implemented `S3CompatibleStorage` against a selected private provider (or a properly managed shared volume), then validate browser-reachable signed URLs, IAM, bucket CORS/Range, version deletion and lifecycle rules. No provider or bucket is configured yet.
 2. Configure and test database and file backup/restore.
 3. Move process-local login throttling to a shared store before multiple workers/instances.
 4. Configure HTTPS, production secrets, exact allowed origins, secure cookies, database credentials and file permissions.
 5. Install and monitor a daily 90-day retention schedule; the repository command alone is not an active schedule.
 6. Add expiry/stale-session scheduling and monitoring.
-7. Configure disk/object-storage capacity alerts, operational logs and failure alerts.
+7. Configure disk/object-storage and S3 multipart temp-volume capacity alerts, operational logs and failure alerts.
 8. Run 20 concurrent attempts with real recording payloads on infrastructure similar to the target.
 9. Finalize the consent/privacy notice. Question/option images are exam-content assets and are explicitly retained by the approved NFR-09 policy.
 10. Decide whether a restricted read-only support role is required.

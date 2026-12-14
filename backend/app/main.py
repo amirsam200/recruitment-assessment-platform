@@ -14,7 +14,7 @@ from .security import hash_password
 from .security_controls import is_allowed_origin, origin_from_header
 from .request_limits import RequestBodyLimitMiddleware
 from .api.routes import auth, candidate, exams, hr_review, images, uploads
-from .services.storage import get_storage
+from .services.storage import get_storage, run_storage
 
 # Configure logging after uvicorn's dictConfig, including in --reload child processes.
 setup_logging()
@@ -24,7 +24,7 @@ setup_logging()
 async def lifespan(app: FastAPI):
     settings = get_settings()
     validate_security_settings(settings)
-    get_storage().ensure_directories()
+    await run_storage(get_storage().ensure_directories)
     engine = get_engine()
     # Schema creation and upgrades are handled by the one-off app.migrate command.
     async with get_sessionmaker()() as db:
