@@ -57,7 +57,7 @@ The MVP is not yet certified for real organizational candidate data. Before prod
 2. Configure and test database and file backup/restore.
 3. Move process-local login throttling to a shared store before multiple workers/instances.
 4. Configure HTTPS, production secrets, exact allowed origins, secure cookies, database credentials and file permissions.
-5. Install and monitor a daily 90-day retention schedule; the repository command alone is not an active schedule.
+5. Install and monitor the provided daily systemd retention timer; the repository includes service/timer templates and a runbook, but they are not active until installed and enabled in the target environment.
 6. Add expiry/stale-session scheduling and monitoring.
 7. Configure disk/object-storage and S3 multipart temp-volume capacity alerts, operational logs and failure alerts.
 8. Run 20 concurrent attempts with real recording payloads on infrastructure similar to the target.

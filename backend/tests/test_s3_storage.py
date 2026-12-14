@@ -150,6 +150,36 @@ def test_s3_chunk_upload_is_idempotent_and_rejects_reused_sequence():
         storage.store_recording_chunk(recording_id, 0, uuid4(), b"different")
 
 
+def test_s3_stale_cleanup_is_idempotent_when_another_instance_already_aborted_upload(tmp_path):
+    storage, client = make_storage(tmp_path)
+    client.multipart_uploads = [
+        {
+            "Key": "recordings/already-aborted.webm",
+            "UploadId": "gone",
+            "Initiated": datetime.now(timezone.utc) - timedelta(days=2),
+        }
+    ]
+
+    def already_aborted(**kwargs):
+        raise ClientError(
+            {
+                "Error": {"Code": "NoSuchUpload"},
+                "ResponseMetadata": {"HTTPStatusCode": 404},
+            },
+            "AbortMultipartUpload",
+        )
+
+    client.abort_multipart_upload = already_aborted
+
+    result = storage.cleanup_stale_temp_files(24 * 60 * 60)
+
+    assert result == {
+        "files_removed": 1,
+        "bytes_removed": 0,
+        "files_retained": 0,
+    }
+
+
 def test_s3_bucket_access_preflight_does_not_create_assembly_temp_directory(tmp_path):
     assembly_dir = tmp_path / "not-created"
     storage, client = make_storage(assembly_dir)

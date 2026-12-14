@@ -1,0 +1,12 @@
+[Unit]
+Description=Daily Okala read-only storage consistency audit schedule
+
+[Timer]
+OnCalendar=*-*-* 03:15:00
+Persistent=true
+RandomizedDelaySec=15m
+AccuracySec=5m
+Unit=okala-storage-audit.service
+
+[Install]
+WantedBy=timers.target

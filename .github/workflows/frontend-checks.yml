@@ -6,6 +6,7 @@ on:
       - main
       - "feat/**"
       - "security/**"
+      - "ops/**"
   pull_request:
 
 jobs:

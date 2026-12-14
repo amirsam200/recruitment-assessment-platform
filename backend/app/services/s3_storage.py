@@ -815,11 +815,18 @@ class S3CompatibleStorage:
         bytes_removed = 0
         for item in report["files"]:
             if item["kind"] == "incomplete_multipart_upload":
-                self.client.abort_multipart_upload(
-                    Bucket=self.bucket,
-                    Key=item["key"],
-                    UploadId=item["upload_id"],
-                )
+                try:
+                    self.client.abort_multipart_upload(
+                        Bucket=self.bucket,
+                        Key=item["key"],
+                        UploadId=item["upload_id"],
+                    )
+                except ClientError as exc:
+                    status, code = self._error_status(exc)
+                    # Multiple API instances may run the same daily cleanup.
+                    # An upload already aborted by a peer is an idempotent success.
+                    if status != 404 and code not in {"NoSuchUpload", "NotFound", "404"}:
+                        raise
             elif item["kind"] == "local_assembly_temp_file":
                 Path(item["path"]).unlink(missing_ok=True)
                 bytes_removed += int(item["bytes"])

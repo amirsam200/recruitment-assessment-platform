@@ -1,5 +1,7 @@
 # Storage operations and integrity
 
+Operational scheduling and systemd installation are documented in [RETENTION_RUNBOOK.md](RETENTION_RUNBOOK.md). Database/media backup and isolated restore procedures are documented in [BACKUP_RESTORE_RUNBOOK.md](BACKUP_RESTORE_RUNBOOK.md).
+
 ## Storage backends
 
 The application uses the `StorageBackend` contract in `app/services/storage.py`.

@@ -1,0 +1,12 @@
+[Unit]
+Description=Daily Okala stale storage temporary cleanup schedule
+
+[Timer]
+OnCalendar=*-*-* 02:45:00
+Persistent=true
+RandomizedDelaySec=15m
+AccuracySec=5m
+Unit=okala-storage-temp-cleanup.service
+
+[Install]
+WantedBy=timers.target

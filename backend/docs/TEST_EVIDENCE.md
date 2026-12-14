@@ -127,9 +127,9 @@ npm.cmd run build
 
 
 
-## ۱۰. شواهد شاخه‌های Storage (هنوز ادغام‌نشده)
+## ۱۰. شواهد شاخه‌های Storage
 
-این PRها به‌صورت زنجیره‌ای و Draft ساخته شده‌اند؛ هیچ‌کدام هنوز در `main` ادغام نشده‌اند.
+PRهای #49 تا #51 اکنون به‌ترتیب در `main` ادغام شده‌اند. PR #52 در حال آماده‌سازی برای ادغام است؛ PRهای بعدی همچنان در شاخه‌های جداگانه هستند.
 
 ### PR #49: Storage Hardening
 - Backend CI روی آخرین head آن موفق شد: Run ID `49120053718`.
@@ -153,3 +153,11 @@ npm.cmd run build
 - Push CI همان head نیز موفق است: Backend `49124491234` و Frontend `49124491191`.
 - Silo یک پیاده‌سازی S3-compatible واقعی است، اما این آزمون به‌معنای تأیید AWS S3، Cloudflare R2 یا Provider نهایی نیست.
 - پیش از انتخاب Provider باید endpoint واقعی مقصد، IAM، CORS/Range، signed URL، versioning، lifecycle، backup/restore و آزمون مرورگر در محیط هدف بررسی شوند.
+
+
+### PR #52: آمادگی عملیاتی Storage
+- تغییرات PR #52 پس از بازپایه‌گذاری روی main شامل systemd timer/service templateهای Retention، Storage Audit و پاک‌سازی فایل‌های موقت، CLI پاک‌سازی Dry Run/Apply، و Runbookهای Retention و Backup/Restore است.
+- Backend CI روی head پیش از بازپایه‌گذاری: Run ID `49125347995`، **۳۶۷ passed** و compileall موفق.
+- Frontend CI روی head پیش از بازپایه‌گذاری: Run ID `49125347988`، TypeScript و production build موفق.
+- CI باید روی head بازپایه‌گذاری‌شده نیز دوباره سبز شود؛ شواهد قبلی به‌تنهایی برای ادغام head جدید کافی نیستند.
+- Timerها Template هستند و هنوز در هیچ محیط مقصدی نصب/فعال نشده‌اند. Backup/Restore واقعی نیز اجرا نشده است.
