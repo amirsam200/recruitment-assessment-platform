@@ -23,6 +23,8 @@ export default function CandidateBankPage() {
   const [message, setMessage] = useState("");
   const [addedExamId, setAddedExamId] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [duplicateMatches, setDuplicateMatches] = useState<CandidateProfile[]>([]);
+  const [duplicateCheckKey, setDuplicateCheckKey] = useState("");
   const requestSequence = useRef(0);
 
   const loadData = useCallback(async (offset = 0, append = false) => {
@@ -53,11 +55,17 @@ export default function CandidateBankPage() {
     return () => window.clearTimeout(timer);
   }, [loadData, search]);
 
-  function resetForm() { setForm(emptyForm); setEditingId(null); }
+  function resetForm() {
+    setForm(emptyForm);
+    setEditingId(null);
+    setDuplicateMatches([]);
+    setDuplicateCheckKey("");
+  }
 
   function editProfile(profile: CandidateProfile) {
     setEditingId(profile.id);
     setForm({ first_name: profile.first_name, last_name: profile.last_name, email: profile.email ?? "", phone: profile.phone ?? "" });
+    setDuplicateMatches([]); setDuplicateCheckKey("");
     setMessage(""); setError("");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -72,6 +80,21 @@ export default function CandidateBankPage() {
         phone: form.phone?.trim() || null,
       };
       if (!payload.email && !payload.phone) { setError("ثبت حداقل یکی از راه‌های ارتباطی الزامی است."); return; }
+
+      const checkKey = JSON.stringify({ ...payload, excludeProfileId: editingId });
+      if (duplicateCheckKey !== checkKey) {
+        const matches = await api.findPossibleDuplicateCandidateProfiles({
+          email: payload.email,
+          phone: payload.phone,
+          excludeProfileId: editingId,
+        });
+        setDuplicateMatches(matches);
+        if (matches.length > 0) {
+          setDuplicateCheckKey(checkKey);
+          return;
+        }
+      }
+
       if (editingId) {
         await api.updateCandidateProfile(editingId, payload);
         setMessage("اطلاعات پروفایل داوطلب به‌روزرسانی شد.");
@@ -124,6 +147,18 @@ export default function CandidateBankPage() {
           <p className="subtitle">پروفایل هر فرد را یک‌بار ثبت کنید و در آزمون‌های مختلف سازمان به کار ببرید.</p>
         </div>
         {error && <div className="error" role="alert">{error}</div>}
+        {duplicateMatches.length > 0 && (
+          <div className="card stack" role="alert" style={{ borderColor: "var(--warning, #b7791f)" }}>
+            <strong>احتمال ثبت پروفایل تکراری</strong>
+            <p className="muted">در همین سازمان، پروفایلی با ایمیل یا شماره تلفن واردشده پیدا شد. ممکن است این اطلاعات متعلق به همان فرد یا فرد دیگری با راه ارتباطی مشترک باشد.</p>
+            <ul>
+              {duplicateMatches.map(item => (
+                <li key={item.id}>{item.first_name} {item.last_name}{item.email ? " · " + item.email : ""}{item.phone ? " · " + item.phone : ""}{!item.is_active ? " · غیرفعال" : ""}</li>
+              ))}
+            </ul>
+            <p className="muted">اگر فرد جدیدی است یا اطلاعات تماس مشترک است، می‌توانید با تأیید خود ثبت را ادامه دهید.</p>
+          </div>
+        )}
         {message && (
           <div className="stack" role="status" style={{ gap: 8 }}>
             <div className="badge candidate-bank-success">{message}</div>
@@ -142,14 +177,14 @@ export default function CandidateBankPage() {
             {editingId && <button className="btn secondary" type="button" onClick={resetForm}>انصراف از ویرایش</button>}
           </div>
           <div className="grid candidate-bank-form-grid">
-            <div className="field"><label htmlFor="candidate-first-name">نام</label><input id="candidate-first-name" value={form.first_name} onChange={e => setForm(current => ({ ...current, first_name: e.target.value }))} maxLength={100} required /></div>
-            <div className="field"><label htmlFor="candidate-last-name">نام خانوادگی</label><input id="candidate-last-name" value={form.last_name} onChange={e => setForm(current => ({ ...current, last_name: e.target.value }))} maxLength={100} required /></div>
-            <div className="field"><label htmlFor="candidate-email">ایمیل</label><input id="candidate-email" type="email" value={form.email ?? ""} onChange={e => setForm(current => ({ ...current, email: e.target.value }))} maxLength={320} /></div>
-            <div className="field"><label htmlFor="candidate-phone">شماره تلفن</label><input id="candidate-phone" type="tel" value={form.phone ?? ""} onChange={e => setForm(current => ({ ...current, phone: e.target.value }))} maxLength={30} /></div>
+            <div className="field"><label htmlFor="candidate-first-name">نام</label><input id="candidate-first-name" value={form.first_name} onChange={e => { setForm(current => ({ ...current, first_name: e.target.value })); setDuplicateMatches([]); setDuplicateCheckKey(""); }} maxLength={100} required /></div>
+            <div className="field"><label htmlFor="candidate-last-name">نام خانوادگی</label><input id="candidate-last-name" value={form.last_name} onChange={e => { setForm(current => ({ ...current, last_name: e.target.value })); setDuplicateMatches([]); setDuplicateCheckKey(""); }} maxLength={100} required /></div>
+            <div className="field"><label htmlFor="candidate-email">ایمیل</label><input id="candidate-email" type="email" value={form.email ?? ""} onChange={e => { setForm(current => ({ ...current, email: e.target.value })); setDuplicateMatches([]); setDuplicateCheckKey(""); }} maxLength={320} /></div>
+            <div className="field"><label htmlFor="candidate-phone">شماره تلفن</label><input id="candidate-phone" type="tel" value={form.phone ?? ""} onChange={e => { setForm(current => ({ ...current, phone: e.target.value })); setDuplicateMatches([]); setDuplicateCheckKey(""); }} maxLength={30} /></div>
           </div>
           <p className="muted">ثبت ایمیل یا شماره تلفن الزامی است. اطلاعات پروفایل در سطح سازمان نگهداری می‌شود.</p>
           <p className="muted">هنگام افزودن داوطلب به آزمون، اطلاعات فعلی پروفایل به‌عنوان نسخه مستقل در همان آزمون ثبت می‌شود. ویرایش بعدی پروفایل بانک، اطلاعات داوطلب در آزمون‌های قبلی را تغییر نمی‌دهد.</p>
-          <div><button className="btn primary" type="submit" disabled={saving}>{saving ? "در حال ذخیره..." : editingId ? "ذخیره تغییرات" : "افزودن به بانک داوطلبان"}</button></div>
+          <div><button className="btn primary" type="submit" disabled={saving}>{saving ? "در حال بررسی و ذخیره..." : duplicateMatches.length > 0 ? "ثبت با وجود هشدار" : editingId ? "ذخیره تغییرات" : "افزودن به بانک داوطلبان"}</button></div>
         </form>
       </section>
 

@@ -465,6 +465,14 @@ export const api = {
     ),
 
   // HR Candidate Bank
+  findPossibleDuplicateCandidateProfiles: (filters: { email?: string | null; phone?: string | null; excludeProfileId?: string | null }) => {
+    const query = new URLSearchParams();
+    if (filters.email) query.set("email", filters.email);
+    if (filters.phone) query.set("phone", filters.phone);
+    if (filters.excludeProfileId) query.set("exclude_profile_id", filters.excludeProfileId);
+    return request<CandidateProfile[]>("/hr/candidate-bank/possible-duplicates?" + query.toString());
+  },
+
   getCandidateBank: (filters?: { search?: string; includeInactive?: boolean; limit?: number; offset?: number }) => {
     const query = new URLSearchParams();
     if (filters?.search) query.set("search", filters.search);

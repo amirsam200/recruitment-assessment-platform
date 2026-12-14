@@ -1,7 +1,7 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, status
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -56,6 +56,42 @@ async def list_candidate_profiles(
     result = await db.scalars(
         stmt.order_by(CandidateProfile.updated_at.desc(), CandidateProfile.id)
         .limit(limit).offset(offset)
+    )
+    return list(result.all())
+
+
+@router.get(
+    "/candidate-bank/possible-duplicates",
+    response_model=list[CandidateProfileOut],
+)
+async def find_possible_duplicate_profiles(
+    email: str | None = Query(default=None, max_length=320),
+    phone: str | None = Query(default=None, min_length=5, max_length=30),
+    exclude_profile_id: UUID | None = None,
+    user: HRUser = Depends(get_current_hr),
+    db: AsyncSession = Depends(get_db),
+):
+    normalized_email = email.strip().lower() if email else None
+    normalized_phone = phone.strip() if phone else None
+    if not normalized_email and not normalized_phone:
+        return []
+
+    conditions = []
+    if normalized_email:
+        conditions.append(func.lower(CandidateProfile.email) == normalized_email)
+    if normalized_phone:
+        conditions.append(func.trim(CandidateProfile.phone) == normalized_phone)
+
+    stmt = select(CandidateProfile).where(
+        CandidateProfile.organization_id == user.organization_id,
+        CandidateProfile.anonymized_at.is_(None),
+        or_(*conditions),
+    )
+    if exclude_profile_id:
+        stmt = stmt.where(CandidateProfile.id != exclude_profile_id)
+
+    result = await db.scalars(
+        stmt.order_by(CandidateProfile.updated_at.desc(), CandidateProfile.id).limit(10)
     )
     return list(result.all())
 
