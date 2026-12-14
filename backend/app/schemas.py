@@ -41,6 +41,7 @@ class OperationsAdminOut(APIModel):
     id: UUID
     username: str
     name: str
+    role: str
 
 
 class OperationsLoginResponse(BaseModel):
@@ -85,6 +86,44 @@ class OperationsHRUserOut(APIModel):
     name: str
     is_active: bool
     organization_id: UUID
+
+
+class OperationsSupportUserCreate(BaseModel):
+    username: str = Field(min_length=3, max_length=100, pattern=r"^[A-Za-z0-9_.-]+$")
+    password: str = Field(min_length=12, max_length=128)
+    name: str = Field(min_length=2, max_length=200)
+
+    @model_validator(mode="after")
+    def normalize_name(self):
+        self.name = self.name.strip()
+        if len(self.name) < 2:
+            raise ValueError("Support user name must contain at least two non-space characters")
+        return self
+
+
+class OperationsSupportUserOut(APIModel):
+    id: UUID
+    username: str
+    name: str
+    role: str
+    is_active: bool
+
+
+class SupportHealthOut(BaseModel):
+    checked_at: datetime
+    application: str
+    database: str
+    storage_backend: str
+    storage_configuration: str
+    storage_access: str
+
+
+class SupportEventOut(BaseModel):
+    error_id: str
+    occurred_at: datetime
+    method: str
+    route: str
+    exception_type: str
 
 
 class LoginResponse(APIModel):

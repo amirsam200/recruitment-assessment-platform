@@ -53,6 +53,12 @@ class UnhandledErrorMiddleware:
                 route_template(scope),
                 type(exc).__name__,
                 exc_info=exc,
+                extra={
+                    "error_id": error_id,
+                    "method": scope["method"],
+                    "route_template": route_template(scope),
+                    "exception_type": type(exc).__name__,
+                },
             )
             if response_started:
                 raise

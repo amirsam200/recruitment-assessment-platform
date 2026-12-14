@@ -62,6 +62,7 @@ class SystemAdmin(TimestampMixin, Base):
     username: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
+    role: Mapped[str] = mapped_column(String(30), nullable=False, default="OPS_ADMIN")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
 

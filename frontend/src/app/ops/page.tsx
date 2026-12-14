@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, ApiError } from "@/lib/api-client";
-import type { OperationsAdmin, OperationsHRUser, Organization } from "@/types/ops";
+import type { OperationsAdmin, OperationsHRUser, OperationsSupportUser, Organization } from "@/types/ops";
 
 export default function OperationsPage() {
   const router = useRouter();
@@ -27,6 +27,10 @@ export default function OperationsPage() {
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [selectedOrg, setSelectedOrg] = useState("");
   const [hrUsers, setHrUsers] = useState<OperationsHRUser[]>([]);
+  const [supportUsers, setSupportUsers] = useState<OperationsSupportUser[]>([]);
+  const [supportName, setSupportName] = useState("");
+  const [supportUsername, setSupportUsername] = useState("");
+  const [supportPassword, setSupportPassword] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -51,10 +55,16 @@ export default function OperationsPage() {
     async function init() {
       try {
         const current = await api.getOperationsAdmin();
+        if (current.role === "TECH_SUPPORT") {
+          router.replace("/support");
+          return;
+        }
         const orgs = await api.getOrganizations();
+        const supportRows = await api.getSupportUsers();
         if (!active) return;
         setAdmin(current);
         setOrganizations(orgs);
+        setSupportUsers(supportRows);
         const first = orgs[0]?.id || "";
         setSelectedOrg(first);
         if (first) setHrUsers(await api.getOrganizationHRUsers(first));
@@ -105,6 +115,32 @@ export default function OperationsPage() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "ایجاد حساب HR ناموفق بود.");
     } finally { setSaving(false); }
+  }
+
+  async function createSupportUser(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaving(true); setError(""); setNotice("");
+    try {
+      await api.createSupportUser({
+        name: supportName.trim(), username: supportUsername.trim(), password: supportPassword,
+      });
+      setSupportName(""); setSupportUsername(""); setSupportPassword("");
+      setSupportUsers(await api.getSupportUsers());
+      setNotice("حساب پشتیبان فنی ایجاد شد. این حساب فقط به گزارش‌های فنی دسترسی دارد.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "ایجاد حساب پشتیبان فنی ناموفق بود.");
+    } finally { setSaving(false); }
+  }
+
+  async function toggleSupportUser(item: OperationsSupportUser) {
+    setError(""); setNotice("");
+    try {
+      const updated = await api.setSupportUserActive(item.id, !item.is_active);
+      setSupportUsers(current => current.map(row => row.id === updated.id ? updated : row));
+      setNotice(updated.is_active ? "حساب پشتیبان فنی فعال شد." : "حساب پشتیبان فنی غیرفعال شد.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "تغییر وضعیت حساب پشتیبان ناموفق بود.");
+    }
   }
 
   async function toggleHRUser(item: OperationsHRUser) {
@@ -174,6 +210,33 @@ export default function OperationsPage() {
                   <td><button className="btn secondary" onClick={() => void toggleHRUser(item)}>{item.is_active ? "غیرفعال‌سازی" : "فعال‌سازی"}</button></td>
                 </tr>)}
                 {hrUsers.length === 0 && <tr><td colSpan={4} className="muted">برای این سازمان هنوز حساب HR ایجاد نشده است.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section className="card stack">
+          <h2 className="title">حساب‌های پشتیبان فنی</h2>
+          <p className="muted" style={{ margin: 0, lineHeight: 1.8 }}>
+            این حساب‌ها فقط سلامت سرویس و خطاهای عملیاتیِ بدون محتوای آزمون را می‌بینند و به سؤال، پاسخ، کلید، ضبط و Excel دسترسی ندارند.
+          </p>
+          <form onSubmit={createSupportUser} className="grid" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))", alignItems: "end", gap: 12 }}>
+            <div className="field"><label htmlFor="support-name">نام و نام خانوادگی</label><input id="support-name" value={supportName} onChange={e => setSupportName(e.target.value)} minLength={2} required disabled={saving} /></div>
+            <div className="field"><label htmlFor="support-username">نام کاربری</label><input id="support-username" value={supportUsername} onChange={e => setSupportUsername(e.target.value)} minLength={3} pattern="[A-Za-z0-9_.-]+" required disabled={saving} /></div>
+            <div className="field"><label htmlFor="support-password">رمز عبور اولیه</label><input id="support-password" type="password" autoComplete="new-password" value={supportPassword} onChange={e => setSupportPassword(e.target.value)} minLength={12} required disabled={saving} /></div>
+            <button className="btn primary" disabled={saving}>ایجاد حساب پشتیبان</button>
+          </form>
+          <p className="muted" style={{ fontSize: 12 }}>رمز عبور اولیه حداقل ۱۲ کاراکتر است و پس از ایجاد نمایش داده نمی‌شود.</p>
+          <div style={{ overflowX: "auto" }}>
+            <table>
+              <thead><tr><th>نام</th><th>نام کاربری</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+              <tbody>
+                {supportUsers.map(item => <tr key={item.id}>
+                  <td>{item.name}</td><td>{item.username}</td>
+                  <td>{item.is_active ? "فعال" : "غیرفعال"}</td>
+                  <td><button className="btn secondary" onClick={() => void toggleSupportUser(item)}>{item.is_active ? "غیرفعال‌سازی" : "فعال‌سازی"}</button></td>
+                </tr>)}
+                {supportUsers.length === 0 && <tr><td colSpan={4} className="muted">حساب پشتیبان فنی ثبت نشده است.</td></tr>}
               </tbody>
             </table>
           </div>

@@ -56,13 +56,29 @@ async def get_candidate_attempt(
 
 
 
-async def get_current_ops_admin(
+async def get_current_ops_user(
     request: Request, db: AsyncSession = Depends(get_db)
 ) -> SystemAdmin:
     user_id = verify_signed_session(request.cookies.get("okala_ops_session"))
     if not user_id:
-        raise api_error("OPS_AUTH_REQUIRED", "Operations administrator authentication is required.", status.HTTP_401_UNAUTHORIZED)
+        raise api_error("OPS_AUTH_REQUIRED", "Operations authentication is required.", status.HTTP_401_UNAUTHORIZED)
     user = await db.get(SystemAdmin, user_id)
     if not user or not user.is_active:
-        raise api_error("OPS_AUTH_REQUIRED", "Operations administrator authentication is required.", status.HTTP_401_UNAUTHORIZED)
+        raise api_error("OPS_AUTH_REQUIRED", "Operations authentication is required.", status.HTTP_401_UNAUTHORIZED)
+    return user
+
+
+async def get_current_ops_admin(
+    user: SystemAdmin = Depends(get_current_ops_user),
+) -> SystemAdmin:
+    if user.role != "OPS_ADMIN":
+        raise api_error("OPS_FORBIDDEN", "Operations administrator access is required.", status.HTTP_403_FORBIDDEN)
+    return user
+
+
+async def get_current_technical_support(
+    user: SystemAdmin = Depends(get_current_ops_user),
+) -> SystemAdmin:
+    if user.role != "TECH_SUPPORT":
+        raise api_error("SUPPORT_FORBIDDEN", "Technical support access is required.", status.HTTP_403_FORBIDDEN)
     return user

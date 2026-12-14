@@ -1,19 +1,26 @@
+from datetime import datetime, timezone
+import os
+from pathlib import Path
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...config import get_settings
 from ...db import get_db
-from ...dependencies import get_current_ops_admin
+from ...dependencies import get_current_ops_admin, get_current_ops_user, get_current_technical_support
 from ...errors import api_error
 from ...models import HRUser, Organization, SystemAdmin
 from ...schemas import (
     OperationsAdminOut,
     OperationsHRUserCreate,
     OperationsHRUserOut,
+    OperationsSupportUserCreate,
+    OperationsSupportUserOut,
+    SupportEventOut,
+    SupportHealthOut,
     OperationsLoginRequest,
     OperationsLoginResponse,
     OrganizationCreate,
@@ -21,6 +28,7 @@ from ...schemas import (
 )
 from ...security import create_signed_session, hash_password, verify_password
 from ...security_controls import clear_login_failures, login_retry_after, record_failed_login
+from ...support_events import recent_support_events
 
 router = APIRouter(prefix="/ops", tags=["operations"])
 
@@ -75,7 +83,7 @@ async def operations_logout(response: Response):
 
 
 @router.get("/auth/me", response_model=OperationsAdminOut)
-async def operations_me(user: SystemAdmin = Depends(get_current_ops_admin)):
+async def operations_me(user: SystemAdmin = Depends(get_current_ops_user)):
     return user
 
 
@@ -152,6 +160,107 @@ async def create_organization_hr_user(
         raise api_error("HR_USERNAME_EXISTS", "This username is already in use.", status.HTTP_409_CONFLICT)
     await db.refresh(hr_user)
     return hr_user
+
+
+@router.get("/support-users", response_model=list[OperationsSupportUserOut])
+async def list_support_users(
+    user: SystemAdmin = Depends(get_current_ops_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.scalars(
+        select(SystemAdmin)
+        .where(SystemAdmin.role == "TECH_SUPPORT")
+        .order_by(SystemAdmin.created_at)
+    )
+    return list(result.all())
+
+
+@router.post("/support-users", response_model=OperationsSupportUserOut, status_code=status.HTTP_201_CREATED)
+async def create_support_user(
+    payload: OperationsSupportUserCreate,
+    user: SystemAdmin = Depends(get_current_ops_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    support_user = SystemAdmin(
+        username=payload.username,
+        password_hash=hash_password(payload.password),
+        name=payload.name.strip(),
+        role="TECH_SUPPORT",
+        is_active=True,
+    )
+    db.add(support_user)
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise api_error("OPS_USERNAME_EXISTS", "This operations username is already in use.", status.HTTP_409_CONFLICT)
+    await db.refresh(support_user)
+    return support_user
+
+
+@router.patch("/support-users/{support_user_id}/active", response_model=OperationsSupportUserOut)
+async def set_support_user_active(
+    support_user_id: UUID,
+    active: bool,
+    user: SystemAdmin = Depends(get_current_ops_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    support_user = await db.get(SystemAdmin, support_user_id)
+    if not support_user or support_user.role != "TECH_SUPPORT":
+        raise api_error("SUPPORT_USER_NOT_FOUND", "Technical support user not found.", status.HTTP_404_NOT_FOUND)
+    support_user.is_active = active
+    await db.commit()
+    await db.refresh(support_user)
+    return support_user
+
+
+@router.get("/support/health", response_model=SupportHealthOut)
+async def support_health(
+    user: SystemAdmin = Depends(get_current_technical_support),
+    db: AsyncSession = Depends(get_db),
+):
+    database_status = "healthy"
+    try:
+        await db.execute(text("SELECT 1"))
+    except Exception:
+        database_status = "unavailable"
+
+    settings = get_settings()
+    storage_backend = settings.STORAGE_BACKEND
+    if storage_backend == "local":
+        roots = [Path(settings.RECORDINGS_DIR), Path(settings.IMAGE_UPLOAD_DIR)]
+        storage_configuration = "configured"
+        storage_access = (
+            "available"
+            if all(path.is_dir() and os.access(path, os.W_OK) for path in roots)
+            else "unavailable"
+        )
+    elif storage_backend == "s3":
+        storage_configuration = (
+            "configured" if settings.S3_BUCKET else "incomplete"
+        )
+        # Configuration presence is not proof of network or bucket health.
+        storage_access = "not_verified"
+    else:
+        storage_configuration = "unsupported"
+        storage_access = "unavailable"
+
+    return SupportHealthOut(
+        checked_at=datetime.now(timezone.utc),
+        application="healthy",
+        database=database_status,
+        storage_backend=storage_backend,
+        storage_configuration=storage_configuration,
+        storage_access=storage_access,
+    )
+
+
+@router.get("/support/events", response_model=list[SupportEventOut])
+async def support_events(
+    limit: int = Query(default=50, ge=1, le=200),
+    user: SystemAdmin = Depends(get_current_technical_support),
+):
+    return recent_support_events.latest(limit)
 
 
 @router.patch("/hr-users/{hr_user_id}/active", response_model=OperationsHRUserOut)
