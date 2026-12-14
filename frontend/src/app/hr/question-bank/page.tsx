@@ -312,7 +312,7 @@ export default function QuestionBankPage() {
         {error && <div className="error" role="alert">{error}</div>}
         {notice && <div className="card" role="status">{notice}</div>}
 
-        <section id="bank-list" className="card stack">
+        <section id="bank-create" className="card stack">
           <div className="section-heading">
             <div>
               <h2 className="title">{editingItemId ? "ویرایش سؤال بانک" : "افزودن سؤال مستقل به بانک"}</h2>
@@ -444,7 +444,7 @@ export default function QuestionBankPage() {
           </div>
         </section>
 
-        <section className="card stack">
+        <section id="bank-list" className="card stack">
           <div className="section-heading">
             <div><h2 className="title">فهرست بانک سؤالات</h2><p className="subtitle">سؤال‌های این فهرست فقط در فضای کاری سازمان شما دیده می‌شوند.</p></div>
             <button className="btn secondary" onClick={() => void refreshBank()}>به‌روزرسانی</button>
