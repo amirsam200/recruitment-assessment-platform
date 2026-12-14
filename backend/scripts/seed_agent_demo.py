@@ -25,7 +25,7 @@ from app.config import get_settings  # noqa: E402
 from app.db import get_sessionmaker  # noqa: E402
 from app.enums import AttemptStatus, EventType, ExamStatus, HRDecisionValue, RecordingStatus  # noqa: E402
 from app.models import (  # noqa: E402
-    Answer, Attempt, AttemptQuestion, Candidate, CandidateLink, Event, Exam, HRDecision, HRUser, Option, Question,
+    Answer, Attempt, AttemptQuestion, Candidate, CandidateProfile, CandidateLink, Event, Exam, HRDecision, HRUser, Option, Question,
 )
 from app.security import generate_token, hash_token  # noqa: E402
 
@@ -113,8 +113,23 @@ async def main(reset: bool) -> None:
         max_score = sum((Decimal(s) for _, s in QUESTIONS), Decimal(0))
 
         for n, (first, last, status, pct, recording, events, decision) in enumerate(ATTEMPTS):
-            candidate = Candidate(exam_id=exam.id, first_name=first, last_name=last,
-                                  email=f"agent.demo.{n + 1}@example.com")
+            profile = CandidateProfile(
+                organization_id=admin.organization_id,
+                created_by=admin.id,
+                first_name=first,
+                last_name=last,
+                email=f"agent.demo.{n + 1}@example.com",
+            )
+            db.add(profile)
+            await db.flush()
+            candidate = Candidate(
+                exam_id=exam.id,
+                profile_id=profile.id,
+                first_name=profile.first_name,
+                last_name=profile.last_name,
+                email=profile.email,
+                phone=profile.phone,
+            )
             db.add(candidate)
             await db.flush()
             link = CandidateLink(exam_id=exam.id, candidate_id=candidate.id, token_hash=hash_token(generate_token()))
