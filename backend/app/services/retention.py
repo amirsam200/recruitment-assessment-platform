@@ -4,10 +4,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import secrets
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..models import Answer, Attempt, AttemptQuestion, Candidate, CandidateLink, Event, Exam, Recording
+from ..models import Answer, Attempt, AttemptQuestion, Candidate, CandidateLink, CandidateProfile, Event, Exam, Recording
 from .storage import LocalFilesystemStorage, get_storage, run_storage
 
 
@@ -75,6 +75,8 @@ async def cleanup_expired_data(
         "candidate_links": 0,
         "deleted_files": 0,
         "anonymized_candidates": 0,
+        "eligible_candidate_profiles": 0,
+        "anonymized_candidate_profiles": 0,
     }
     storage = get_storage()
 
@@ -168,6 +170,41 @@ async def cleanup_expired_data(
             link.failed_attempts = 0
             link.locked_until = None
 
+        await db.commit()
+
+    # Retain a reusable profile until 90 days after the latest linked exam
+    # expires. Profiles never assigned to an exam age from their last update.
+    latest_exam_end = (
+        select(func.max(Exam.link_end_at))
+        .select_from(Candidate)
+        .join(Exam, Exam.id == Candidate.exam_id)
+        .where(Candidate.profile_id == CandidateProfile.id)
+        .scalar_subquery()
+    )
+    eligible_profile_ids = list((await db.scalars(
+        select(CandidateProfile.id).where(
+            CandidateProfile.anonymized_at.is_(None),
+            or_(
+                and_(latest_exam_end.is_not(None), latest_exam_end <= cutoff),
+                and_(latest_exam_end.is_(None), CandidateProfile.updated_at <= cutoff),
+            ),
+        )
+    )).all())
+    totals["eligible_candidate_profiles"] = len(eligible_profile_ids)
+    if apply and eligible_profile_ids:
+        await db.execute(
+            update(CandidateProfile)
+            .where(CandidateProfile.id.in_(eligible_profile_ids))
+            .values(
+                first_name=ANONYMIZED_FIRST_NAME,
+                last_name=ANONYMIZED_LAST_NAME,
+                email=None,
+                phone=None,
+                is_active=False,
+                anonymized_at=func.now(),
+            )
+        )
+        totals["anonymized_candidate_profiles"] = len(eligible_profile_ids)
         await db.commit()
 
     if not apply:

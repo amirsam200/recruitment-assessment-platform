@@ -10,7 +10,7 @@ from ...db import get_db
 from ...dependencies import get_current_hr
 from ...enums import AttemptStatus, ExamStatus
 from ...errors import api_error
-from ...models import Attempt, Candidate, CandidateLink, Exam, HRUser, Option, Question
+from ...models import Attempt, Candidate, CandidateProfile, CandidateLink, Exam, HRUser, Option, Question
 from ...schemas import (
     CandidateCreate,
     CandidateLinkOut,
@@ -374,12 +374,36 @@ async def delete_question(
 
 
 
+def ensure_candidate_add_window_open(exam: Exam) -> None:
+    if datetime.now(timezone.utc) >= exam.link_end_at:
+        raise api_error(
+            "CANDIDATE_WINDOW_CLOSED",
+            "Candidates can only be added before the exam link window ends.",
+            status.HTTP_409_CONFLICT,
+        )
+
+
 @router.post("/exams/{exam_id}/candidates", response_model=CandidateOut, status_code=status.HTTP_201_CREATED)
 async def create_candidate(exam_id: UUID, payload: CandidateCreate, user: HRUser = Depends(get_current_hr), db: AsyncSession = Depends(get_db)):
     exam = await get_owned_exam(db, exam_id, user)
     if exam.status == ExamStatus.CANCELLED:
         raise api_error("EXAM_CANCELLED", "Cannot add candidates to a cancelled exam.")
-    candidate = Candidate(exam_id=exam.id, **payload.model_dump())
+    ensure_candidate_add_window_open(exam)
+    profile = CandidateProfile(
+        organization_id=user.organization_id,
+        created_by=user.id,
+        **payload.model_dump(),
+    )
+    db.add(profile)
+    await db.flush()
+    candidate = Candidate(
+        exam_id=exam.id,
+        profile_id=profile.id,
+        first_name=profile.first_name,
+        last_name=profile.last_name,
+        email=profile.email,
+        phone=profile.phone,
+    )
     db.add(candidate)
     await db.commit()
     await db.refresh(candidate)

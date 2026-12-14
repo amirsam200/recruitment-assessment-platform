@@ -351,10 +351,62 @@ class CandidateCreate(BaseModel):
 
 class CandidateOut(APIModel):
     id: UUID
+    profile_id: UUID | None = None
     first_name: str
     last_name: str
     email: EmailStr | None
     phone: str | None
+
+
+class CandidateProfileCreate(BaseModel):
+    first_name: str = Field(min_length=1, max_length=100)
+    last_name: str = Field(min_length=1, max_length=100)
+    email: EmailStr | None = None
+    phone: str | None = Field(default=None, min_length=5, max_length=30)
+
+    @model_validator(mode="after")
+    def validate_profile(self):
+        self.first_name = self.first_name.strip()
+        self.last_name = self.last_name.strip()
+        if not self.first_name or not self.last_name:
+            raise ValueError("First and last name are required")
+        if not self.email and not self.phone:
+            raise ValueError("email or phone is required")
+        return self
+
+
+class CandidateProfileUpdate(BaseModel):
+    first_name: str | None = Field(default=None, min_length=1, max_length=100)
+    last_name: str | None = Field(default=None, min_length=1, max_length=100)
+    email: EmailStr | None = None
+    phone: str | None = Field(default=None, min_length=5, max_length=30)
+    is_active: bool | None = None
+
+    @model_validator(mode="after")
+    def validate_profile_update(self):
+        if not self.model_fields_set:
+            raise ValueError("At least one field must be provided")
+        for field in ("first_name", "last_name"):
+            if field in self.model_fields_set:
+                value = getattr(self, field)
+                if value is None or not value.strip():
+                    raise ValueError(f"{field} cannot be blank")
+                setattr(self, field, value.strip())
+        if "is_active" in self.model_fields_set and self.is_active is None:
+            raise ValueError("is_active cannot be null")
+        return self
+
+
+class CandidateProfileOut(APIModel):
+    id: UUID
+    first_name: str
+    last_name: str
+    email: EmailStr | None
+    phone: str | None
+    is_active: bool
+    anonymized_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
 
 
 class CandidateLinkOut(BaseModel):
