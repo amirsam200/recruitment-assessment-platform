@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError, api } from "@/lib/api-client";
 import type { CandidateProfile, CandidateProfileCreate, Exam } from "@/types/hr";
@@ -20,8 +20,10 @@ export default function CandidateBankPage() {
   const [selectedExamId, setSelectedExamId] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const requestSequence = useRef(0);
 
   const loadData = useCallback(async () => {
+    const requestId = ++requestSequence.current;
     setLoading(true);
     setError("");
     try {
@@ -29,15 +31,23 @@ export default function CandidateBankPage() {
         api.getCandidateBank({ search: search.trim() || undefined, includeInactive, limit: 100 }),
         api.getExams(),
       ]);
+      if (requestId !== requestSequence.current) return;
       setProfiles(profileRows);
       setExams(examRows);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) { router.replace("/login"); return; }
-      setError(err instanceof ApiError ? err.message : "دریافت بانک داوطلبان ناموفق بود.");
-    } finally { setLoading(false); }
+      if (requestId === requestSequence.current) {
+        setError(err instanceof ApiError ? err.message : "دریافت بانک داوطلبان ناموفق بود.");
+      }
+    } finally {
+      if (requestId === requestSequence.current) setLoading(false);
+    }
   }, [includeInactive, router, search]);
 
-  useEffect(() => { void loadData(); }, [loadData]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void loadData(); }, search.trim() ? 300 : 0);
+    return () => window.clearTimeout(timer);
+  }, [loadData, search]);
 
   function resetForm() { setForm(emptyForm); setEditingId(null); }
 
