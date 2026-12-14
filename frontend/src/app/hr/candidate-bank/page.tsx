@@ -96,7 +96,7 @@ export default function CandidateBankPage() {
 
   return (
     <main className="container stack candidate-bank-page">
-      <section className="card stack">
+      <section id="candidate-create" className="card stack">
         <div>
           <span className="eyebrow">مدیریت منابع انسانی</span>
           <h1 className="title">بانک داوطلبان</h1>
@@ -120,7 +120,7 @@ export default function CandidateBankPage() {
         </form>
       </section>
 
-      <section className="card stack">
+      <section id="candidate-list" className="card stack">
         <div className="section-heading candidate-bank-toolbar">
           <div><h2 className="title" style={{ fontSize: 18 }}>فهرست داوطلبان</h2><p className="subtitle">نتایج جست‌وجو فقط شامل پروفایل‌های سازمان فعلی است.</p></div>
           <button className="btn secondary" onClick={() => void loadData()} disabled={loading}>به‌روزرسانی</button>
