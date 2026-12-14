@@ -1,6 +1,6 @@
 "use client";
 
-import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, ApiError, getImageUrl } from "@/lib/api-client";
 import type { Exam, ExamDetail, Question } from "@/types/hr";
@@ -35,7 +35,7 @@ export default function QuestionBankPage() {
   const [includeArchived, setIncludeArchived] = useState(false);
   const [hasMoreItems, setHasMoreItems] = useState(false);
   const [listLoading, setListLoading] = useState(false);
-  const listRequestSequence = useState({ current: 0 })[0];
+  const listRequestSequence = useRef(0);
   const pageSize = 50;
 
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
@@ -97,9 +97,7 @@ export default function QuestionBankPage() {
       setCategories(categoryRows);
       setExams(examRows);
       setTargetExamId(examRows.find(exam => exam.status === "CREATED")?.id ?? "");
-      const initialItems = await api.getQuestionBank({ limit: pageSize, offset: 0 });
-      setItems(initialItems);
-      setHasMoreItems(initialItems.length === pageSize);
+
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         router.replace("/login");
@@ -116,9 +114,14 @@ export default function QuestionBankPage() {
   }, [loadInitial]);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => { void refreshBank(); }, search.trim() ? 300 : 0);
+    const timer = window.setTimeout(() => {
+      void loadBank().catch(err => {
+        if (err instanceof ApiError && err.status === 401) router.replace("/login");
+        else setError(err instanceof Error ? err.message : "دریافت بانک سؤالات ناموفق بود.");
+      });
+    }, search.trim() ? 300 : 0);
     return () => window.clearTimeout(timer);
-  }, [search, categoryFilter, difficultyFilter, includeArchived]);
+  }, [loadBank, router]);
 
   async function refreshBank() {
     setError("");
