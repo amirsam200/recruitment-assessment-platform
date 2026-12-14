@@ -47,6 +47,8 @@ export default function QuestionBankPage() {
   const [skill, setSkill] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [options, setOptions] = useState<string[]>(emptyOptions);
+  const [optionImageUrls, setOptionImageUrls] = useState<string[]>(() => emptyOptions.map(() => ""));
+  const [optionImageFiles, setOptionImageFiles] = useState<(File | null)[]>(() => emptyOptions.map(() => null));
   const [correctIndex, setCorrectIndex] = useState(0);
 
   const [categoryName, setCategoryName] = useState("");
@@ -146,6 +148,8 @@ export default function QuestionBankPage() {
     setSkill("");
     setCategoryId("");
     setOptions(emptyOptions);
+    setOptionImageUrls(emptyOptions.map(() => ""));
+    setOptionImageFiles(emptyOptions.map(() => null));
     setCorrectIndex(0);
   }
 
@@ -159,6 +163,8 @@ export default function QuestionBankPage() {
     setSkill(item.skill ?? "");
     setCategoryId(item.category_id ?? "");
     setOptions(item.options.map(option => option.text));
+    setOptionImageUrls(item.options.map(option => option.image_url ?? ""));
+    setOptionImageFiles(item.options.map(() => null));
     setCorrectIndex(Math.max(0, item.options.findIndex(option => option.is_correct)));
     setError("");
     setNotice("");
@@ -170,12 +176,27 @@ export default function QuestionBankPage() {
   }
 
   function addOption() {
-    if (options.length < 6) setOptions(current => [...current, ""]);
+    if (options.length < 6) {
+      setOptions(current => [...current, ""]);
+      setOptionImageUrls(current => [...current, ""]);
+      setOptionImageFiles(current => [...current, null]);
+    }
+  }
+
+  function updateOptionImage(index: number, file: File | null) {
+    setOptionImageFiles(current => current.map((item, itemIndex) => itemIndex === index ? file : item));
+  }
+
+  function removeOptionImage(index: number) {
+    setOptionImageUrls(current => current.map((url, itemIndex) => itemIndex === index ? "" : url));
+    setOptionImageFiles(current => current.map((file, itemIndex) => itemIndex === index ? null : file));
   }
 
   function removeOption(index: number) {
     if (options.length <= 2) return;
     setOptions(current => current.filter((_, optionIndex) => optionIndex !== index));
+    setOptionImageUrls(current => current.filter((_, optionIndex) => optionIndex !== index));
+    setOptionImageFiles(current => current.filter((_, optionIndex) => optionIndex !== index));
     setCorrectIndex(current => current === index ? 0 : current > index ? current - 1 : current);
   }
 
@@ -190,12 +211,18 @@ export default function QuestionBankPage() {
         const uploaded = await api.uploadImage(questionImageFile);
         imageUrl = uploaded.image_url;
       }
+      const optionImageUrlsForSave = await Promise.all(optionImageFiles.map(async (file, index) => {
+        if (!file) return optionImageUrls[index] || null;
+        const uploaded = await api.uploadImage(file);
+        return uploaded.image_url;
+      }));
       const payload: QuestionBankItemCreate = {
         text: questionText.trim(),
         image_url: imageUrl,
         score: Number(score),
         options: options.map((text, index) => ({
           text: text.trim(),
+          image_url: optionImageUrlsForSave[index],
           display_order: index + 1,
         })),
         correct_option_index: correctIndex,
@@ -388,6 +415,22 @@ export default function QuestionBankPage() {
                   <div className="field" style={{ margin: 0 }}>
                     <label htmlFor={"bank-option-" + index}>گزینه {index + 1}{correctIndex === index ? " · پاسخ صحیح" : ""}</label>
                     <input id={"bank-option-" + index} value={option} onChange={e => updateOption(index, e.target.value)} required />
+                    {optionImageUrls[index] && !optionImageFiles[index] && (
+                      <div className="stack" style={{ gap: 6, marginTop: 8 }}>
+                        <img src={getImageUrl(optionImageUrls[index])} alt={"تصویر فعلی گزینه " + (index + 1)} style={{ maxWidth: 180, maxHeight: 120, objectFit: "contain", borderRadius: 8 }} />
+                        <small className="muted">تصویر فعلی گزینه حفظ می‌شود، مگر اینکه آن را حذف یا جایگزین کنید.</small>
+                      </div>
+                    )}
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      aria-label={"تصویر گزینه " + (index + 1)}
+                      onChange={e => updateOptionImage(index, e.target.files?.[0] ?? null)}
+                    />
+                    {optionImageFiles[index] && <small className="muted">تصویر جایگزین: {optionImageFiles[index]?.name}</small>}
+                    {(optionImageUrls[index] || optionImageFiles[index]) && (
+                      <button className="btn secondary" type="button" onClick={() => removeOptionImage(index)} style={{ marginTop: 6 }}>حذف تصویر گزینه</button>
+                    )}
                   </div>
                   <button className="btn secondary" type="button" onClick={() => removeOption(index)} disabled={options.length <= 2}>حذف</button>
                 </div>
