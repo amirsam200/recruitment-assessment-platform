@@ -1,3 +1,4 @@
+import type { OperationsSupportUser, OperationsSupportUserCreate, SupportEvent, SupportHealth } from "@/types/ops";
 import type {
   AttemptStateOut,
   CandidateAttemptOut,
@@ -259,6 +260,26 @@ export const api = {
     request<OperationsHRUser>("/ops/hr-users/" + encodeURIComponent(hrUserId) + "/active?active=" + String(active), {
       method: "PATCH",
     }),
+
+  getSupportUsers: () =>
+    request<OperationsSupportUser[]>("/ops/support-users"),
+
+  createSupportUser: (payload: OperationsSupportUserCreate) =>
+    request<OperationsSupportUser>("/ops/support-users", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  setSupportUserActive: (supportUserId: string, active: boolean) =>
+    request<OperationsSupportUser>("/ops/support-users/" + encodeURIComponent(supportUserId) + "/active?active=" + String(active), {
+      method: "PATCH",
+    }),
+
+  getSupportHealth: () =>
+    request<SupportHealth>("/ops/support/health"),
+
+  getSupportEvents: (limit = 50) =>
+    request<SupportEvent[]>("/ops/support/events?limit=" + String(limit)),
 
   // HR Exams
   getExams: () =>
