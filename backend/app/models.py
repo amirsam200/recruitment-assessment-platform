@@ -262,6 +262,7 @@ class CandidateProfile(TimestampMixin, Base):
     email: Mapped[str | None] = mapped_column(String(320), nullable=True)
     phone: Mapped[str | None] = mapped_column(String(30), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    anonymized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     exam_candidates: Mapped[list["Candidate"]] = relationship(back_populates="profile")
 
