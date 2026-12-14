@@ -672,3 +672,89 @@ def test_postgres_candidate_skip_advances_without_answer_and_rejects_invalid_sta
             await engine.dispose()
 
     asyncio.run(scenario())
+
+
+def test_postgres_hr_status_filter_expires_due_attempt_before_filter_and_refreshes_dashboard():
+    async def scenario():
+        engine = create_async_engine(DATABASE_URL, pool_size=5, max_overflow=0)
+        session_factory = async_sessionmaker(engine, expire_on_commit=False)
+        try:
+            async with engine.begin() as conn:
+                await conn.run_sync(Base.metadata.drop_all)
+                await conn.run_sync(Base.metadata.create_all)
+
+            exam_id, user_id, _, attempt_id = await _seed(session_factory)
+            now = datetime.now(timezone.utc)
+            async with session_factory() as db:
+                attempt = await db.get(Attempt, attempt_id)
+                attempt.status = AttemptStatus.IN_PROGRESS
+                attempt.started_at = now - timedelta(minutes=26)
+                attempt.deadline_at = now - timedelta(minutes=1)
+                await db.commit()
+
+                user = await db.get(HRUser, user_id)
+                timed_out = await hr_review_routes.list_attempts(
+                    exam_id=exam_id,
+                    attempt_status=AttemptStatus.TIMED_OUT,
+                    recording_complete=None,
+                    decision=None,
+                    user=user,
+                    db=db,
+                )
+                assert len(timed_out) == 1
+                assert timed_out[0].attempt.status == AttemptStatus.TIMED_OUT
+
+                in_progress = await hr_review_routes.list_attempts(
+                    exam_id=exam_id,
+                    attempt_status=AttemptStatus.IN_PROGRESS,
+                    recording_complete=None,
+                    decision=None,
+                    user=user,
+                    db=db,
+                )
+                assert in_progress == []
+
+                summary = await hr_review_routes.dashboard_summary(user=user, db=db)
+                assert summary["completed_attempts"] == 1
+                assert summary["pending_decisions"] == 1
+        finally:
+            await engine.dispose()
+
+    asyncio.run(scenario())
+
+
+def test_postgres_expired_recording_pause_becomes_interrupted_before_hr_filter():
+    async def scenario():
+        engine = create_async_engine(DATABASE_URL, pool_size=5, max_overflow=0)
+        session_factory = async_sessionmaker(engine, expire_on_commit=False)
+        try:
+            async with engine.begin() as conn:
+                await conn.run_sync(Base.metadata.drop_all)
+                await conn.run_sync(Base.metadata.create_all)
+
+            exam_id, user_id, _, attempt_id = await _seed(session_factory)
+            now = datetime.now(timezone.utc)
+            async with session_factory() as db:
+                attempt = await db.get(Attempt, attempt_id)
+                attempt.status = AttemptStatus.IN_PROGRESS
+                attempt.started_at = now - timedelta(minutes=5)
+                attempt.deadline_at = now + timedelta(minutes=10)
+                attempt.paused_at = now - timedelta(seconds=121)
+                await db.commit()
+
+                user = await db.get(HRUser, user_id)
+                interrupted = await hr_review_routes.list_attempts(
+                    exam_id=exam_id,
+                    attempt_status=AttemptStatus.INTERRUPTED,
+                    recording_complete=None,
+                    decision=None,
+                    user=user,
+                    db=db,
+                )
+                assert len(interrupted) == 1
+                assert interrupted[0].attempt.status == AttemptStatus.INTERRUPTED
+                assert interrupted[0].attempt.recording_status == RecordingStatus.INCOMPLETE
+        finally:
+            await engine.dispose()
+
+    asyncio.run(scenario())

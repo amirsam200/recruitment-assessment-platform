@@ -1,0 +1,27 @@
+[Unit]
+Description=Finalize Okala attempts whose server deadline or recording recovery window has elapsed
+Documentation=docs/ATTEMPT_EXPIRY_RUNBOOK.md
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=okala
+Group=okala
+WorkingDirectory=/opt/okala/backend
+EnvironmentFile=/etc/okala/backend.env
+Environment=PYTHONUNBUFFERED=1
+UMask=0077
+ExecStart=/opt/okala/backend/.venv/bin/python -m scripts.expire_due_attempts --apply
+TimeoutStartSec=5m
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+StandardOutput=journal
+StandardError=journal

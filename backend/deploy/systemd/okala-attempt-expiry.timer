@@ -1,0 +1,11 @@
+[Unit]
+Description=Run Okala attempt expiry every minute
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+Persistent=true
+RandomizedDelaySec=5
+Unit=okala-attempt-expiry.service
+
+[Install]
+WantedBy=timers.target

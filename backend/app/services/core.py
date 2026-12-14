@@ -93,7 +93,9 @@ async def finalize_attempt(
     return attempt
 
 
-async def expire_if_needed(db: AsyncSession, attempt: Attempt) -> Attempt:
+async def expire_if_needed(
+    db: AsyncSession, attempt: Attempt, now: datetime | None = None
+) -> Attempt:
     # Serialize lazy expiry against answer, pause/resume and submit transitions.
     locked = await db.scalar(
         select(Attempt)
@@ -111,7 +113,7 @@ async def expire_if_needed(db: AsyncSession, attempt: Attempt) -> Attempt:
         .with_for_update()
     )
     attempt = locked or attempt
-    expired = expiry_status(attempt, utcnow())
+    expired = expiry_status(attempt, now or utcnow())
     if expired:
         final_status, finished_at = expired
         await finalize_attempt(db, attempt, final_status, now=finished_at)

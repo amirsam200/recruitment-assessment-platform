@@ -127,9 +127,9 @@ npm.cmd run build
 
 
 
-## ۱۰. شواهد شاخه‌های Storage
+## ۱۰. شواهد شاخه‌های Storage (هنوز ادغام‌نشده)
 
-PRهای #49 تا #51 اکنون به‌ترتیب در `main` ادغام شده‌اند. PR #52 در حال آماده‌سازی برای ادغام است؛ PRهای بعدی همچنان در شاخه‌های جداگانه هستند.
+این PRها به‌صورت زنجیره‌ای و Draft ساخته شده‌اند؛ هیچ‌کدام هنوز در `main` ادغام نشده‌اند.
 
 ### PR #49: Storage Hardening
 - Backend CI روی آخرین head آن موفق شد: Run ID `49120053718`.
@@ -155,9 +155,29 @@ PRهای #49 تا #51 اکنون به‌ترتیب در `main` ادغام شده
 - پیش از انتخاب Provider باید endpoint واقعی مقصد، IAM، CORS/Range، signed URL، versioning، lifecycle، backup/restore و آزمون مرورگر در محیط هدف بررسی شوند.
 
 
-### PR #52: آمادگی عملیاتی Storage
-- تغییرات PR #52 پس از بازپایه‌گذاری روی main شامل systemd timer/service templateهای Retention، Storage Audit و پاک‌سازی فایل‌های موقت، CLI پاک‌سازی Dry Run/Apply، و Runbookهای Retention و Backup/Restore است.
-- Backend CI روی head پیش از بازپایه‌گذاری: Run ID `49125347995`، **۳۶۷ passed** و compileall موفق.
-- Frontend CI روی head پیش از بازپایه‌گذاری: Run ID `49125347988`، TypeScript و production build موفق.
-- CI باید روی head بازپایه‌گذاری‌شده نیز دوباره سبز شود؛ شواهد قبلی به‌تنهایی برای ادغام head جدید کافی نیستند.
-- Timerها Template هستند و هنوز در هیچ محیط مقصدی نصب/فعال نشده‌اند. Backup/Restore واقعی نیز اجرا نشده است.
+## ۱۱. PR #52: زمان‌بندی نگهداری و Runbookهای عملیاتی (هنوز ادغام‌نشده)
+
+- آخرین head کد و تست PR #52: `f6895ae4f347b68ca2469422fa3f6f31f4a6b9bc`.
+- Backend Push CI: موفق، Run ID `49125343599`؛ **۳۶۷ passed**، سپس compileall موفق.
+- Backend PR CI: موفق، Run ID `49125347995`؛ **۳۶۷ passed**، سپس compileall موفق.
+- Frontend Push CI: موفق، Run ID `49125343639`؛ TypeScript و production build موفق.
+- Frontend PR CI: موفق، Run ID `49125347988`؛ TypeScript و production build موفق.
+- تست‌های جدید: CLI پاک‌سازی فایل موقت در حالت Dry Run و Apply، رد سن نامعتبر، و idempotency در Abort هم‌زمان Multipart.
+- systemd timerها و Runbookهای Retention/Backup/Restore صرفاً Template هستند؛ در هیچ محیط مقصدی نصب/فعال نشده‌اند و Backup/Restore واقعی اجرا نشده است.
+- **هیچ دیتابیس محلی، فایل محلی، Bucket واقعی یا داده داوطلبی برای این PR تغییر نکرده است.**
+
+
+## ۱۲. PR #56: انقضای دوره‌ای تلاش و اصلاح فیلترهای HR (در انتظار CI)
+
+- سرویس `app/services/attempt_expiry.py` فقط تلاش‌های `IN_PROGRESS` را که deadline سرورشان گذشته یا وقفه ضبط آن‌ها از ۱۲۰ ثانیه عبور کرده انتخاب می‌کند.
+- هر تغییر وضعیت با `expire_if_needed` و قفل ردیف دوباره بررسی می‌شود؛ رقابت با Resume/Submit نباید وضعیت را از روی snapshot قدیمی تغییر دهد.
+- CLI `scripts.expire_due_attempts` به‌صورت Dry Run پیش‌فرض است و فقط با `--apply` تغییر وضعیت می‌دهد.
+- فهرست HR پیش از اعمال فیلتر وضعیت، تلاش‌های due متعلق به HR/آزمون را نهایی می‌کند؛ Dashboard Summary نیز پیش از شمارش تلاش‌ها را به‌روز می‌کند.
+- دو تست واحد برای Dry Run و Apply اضافه شده‌اند.
+- دو تست PostgreSQL برای نمایش تلاش منقضی در فیلتر TIMED_OUT، حذف آن از IN_PROGRESS، به‌روزرسانی Dashboard و تبدیل Pause بیش از ۱۲۰ ثانیه به INTERRUPTED اضافه شده‌اند. این تست‌ها به `TEST_POSTGRES_URL` نیاز دارند.
+- systemd service/timer مرجع با اجرای تقریباً یک‌دقیقه‌ای اضافه شده است؛ در محیط مقصد نصب/فعال نشده است.
+- Backend Push run `49209637319`: موفق؛ `371 passed, 2 warnings` در ۹٫۳۷ ثانیه و `compileall` موفق.
+- Backend PR run `49209674022`: موفق؛ `371 passed, 2 warnings` در ۱۴٫۷۳ ثانیه و `compileall` موفق.
+- Frontend PR run `49209674042`: موفق؛ TypeScript check و Next.js production build موفق.
+- این شواهد CI، صحت منطق و تست PostgreSQL در CI را تأیید می‌کنند؛ نصب systemd timer یا رفتار آن در زیرساخت مقصد را اثبات نمی‌کنند.
+- هیچ دیتابیس محلی/عملیاتی یا داده داوطلبی تغییر نکرده است.

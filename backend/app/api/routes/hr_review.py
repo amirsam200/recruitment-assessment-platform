@@ -25,6 +25,7 @@ from ...schemas import (
     RecordingOut,
 )
 from ...services.ai import build_event_summary_input, query_report, summarize_events_with_optional_provider
+from ...services.attempt_expiry import expire_due_attempts
 from ...services.agent.planner import RuleBasedPlanner
 from ...services.agent.runner import run_investigation
 from ...services.agent.snapshot import load_exam_snapshot
@@ -79,6 +80,7 @@ async def list_attempts(
     user: HRUser = Depends(get_current_hr),
     db: AsyncSession = Depends(get_db),
 ):
+    await expire_due_attempts(db, owner_id=user.id, exam_id=exam_id, apply=True)
     stmt = (
         select(Attempt)
         .join(Exam, Exam.id == Attempt.exam_id)
@@ -112,10 +114,6 @@ async def list_attempts(
             )
     result = await db.execute(stmt.order_by(Attempt.started_at.desc().nullslast()))
     attempts = list(result.scalars().all())
-    for attempt in attempts:
-        await expire_if_needed(db, attempt)
-    if attempts:
-        await db.commit()
     return [
         AttemptListItemOut(
             attempt=attempt_out(attempt),
@@ -288,6 +286,7 @@ async def agent_investigate(payload: AgentInvestigationRequest, user: HRUser = D
 
 @router.get("/dashboard/summary")
 async def dashboard_summary(user: HRUser = Depends(get_current_hr), db: AsyncSession = Depends(get_db)):
+    await expire_due_attempts(db, owner_id=user.id, apply=True)
     completed_statuses = [
         AttemptStatus.SUBMITTED,
         AttemptStatus.TIMED_OUT,

@@ -6,12 +6,20 @@ from app.dependencies import get_current_hr
 from app.main import app
 
 
+class _EmptyScalars:
+    def all(self):
+        return []
+
+
 class _SummarySession:
     def __init__(self):
         self.values = iter([2, 17, 9, 4])
 
     async def scalar(self, statement):
         return next(self.values)
+
+    async def scalars(self, statement):
+        return _EmptyScalars()
 
 
 async def _fake_db():
