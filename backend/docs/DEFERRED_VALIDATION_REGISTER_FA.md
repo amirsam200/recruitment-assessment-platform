@@ -102,6 +102,7 @@
 | OPS-14 | سیاست lifecycle/versioning و multipart در Provider | حذف نسخه‌ها و incomplete multipart | Deferred |
 | OPS-15 | پایش دیسک و فضای temp assembly | آستانه و alert | Deferred |
 | OPS-16 | idempotency پاک‌سازی multipart در Provider واقعی | retry چند worker و گزارش | Deferred |
+| OPS-17 / Silo-01 | اجرای واقعی PR #53 روی میزبان staging: startup image pin‌شده، health endpoint، دسترسی volume، ساخت bucket و application policy، Caddy/TLS، signed URL از شبکه مرورگر، CORS، Range/206 و persistence پس از restart | logهای startup، وضعیت container/volume، پاسخ‌های HTTP پاک‌سازی‌شده، شواهد مرورگر و Storage Audit | Deferred؛ PR #53 فقط config validation در CI دارد |
 
 ### تصمیم‌های متعلق به Okala
 - تیم توسعه Provider مقصد را به‌جای Okala انتخاب نمی‌کند.
