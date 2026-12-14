@@ -2,6 +2,8 @@ import logging
 import re
 import sys
 
+from .support_events import recent_support_events
+
 ERROR_LOGGER_NAME = "okala.errors"
 _CANDIDATE_TOKEN = re.compile(r"(/candidate-links/)[^/?#]+")
 
@@ -29,6 +31,10 @@ def setup_logging() -> None:
         handler = logging.StreamHandler(sys.stderr)
         handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
         okala_logger.addHandler(handler)
+
+    error_logger = logging.getLogger(ERROR_LOGGER_NAME)
+    if recent_support_events not in error_logger.handlers:
+        error_logger.addHandler(recent_support_events)
 
     access_logger = logging.getLogger("uvicorn.access")
     if not any(isinstance(f, CandidateTokenFilter) for f in access_logger.filters):
