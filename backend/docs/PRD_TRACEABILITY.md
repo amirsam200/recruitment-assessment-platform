@@ -185,3 +185,20 @@ MVP برای دمو/تحویل قابل‌قبول است وقتی مسیر کا
 - PR #59 پاک‌سازی Chunkهای باقی‌مانده را فقط برای Recordingهای COMPLETE دارای فایل نهایی موجود اضافه کرده است؛ Dry Run پیش‌فرض است و فایل نهایی هرگز حذف نمی‌شود.
 - Timerهای #56 و #59 فقط Template هستند و در مقصد نصب/فعال نشده‌اند. شواهد نصب، پایش و اجرای واقعی هنوز Deferred است.
 - حکم کلی پذیرش تغییر نمی‌کند: Demo مشروطاً GO؛ پذیرش رسمی همه ACها اثبات‌نشده؛ داده واقعی/Production تا بسته‌شدن گپ‌های P0 و تصمیم‌های اُکالا NO-GO.
+
+
+## Addendum: product-expansion traceability (2026-12-14)
+
+The five post-MVP ideas requested by the product owner are product enhancements and should not be confused with the five core assessment workflows or with PRD FR/AC completion. Their code integration is traceable as follows:
+
+| Product idea | Main implementation references | Traceability interpretation |
+|---|---|---|
+| Operations panel and organization-scoped HR accounts | PR #64 | Product enhancement; organization isolation and role boundaries are implemented in code. Customer acceptance evidence remains separate. |
+| Question bank | PRs #65/#66, #74, #76, #77 | Product enhancement; includes organization-scoped bank, exam transfer, option-image edit preservation, hierarchical categories and usage history. |
+| Candidate bank | PRs #67/#68, #73, #75 | Product enhancement; includes organization-scoped profiles, exam attachment and explicit snapshot semantics/invitation flow. |
+| Hierarchical HR sidebar | PR #70, integrated via #73 | Navigation/UX enhancement; does not itself close a PRD acceptance criterion. |
+| Dark Mode | PR #70, integrated via #73 | UX enhancement; does not itself close a PRD acceptance criterion. |
+
+PR #71 adds a separate content-blind Technical Support role/panel. PR #72 adds CI configuration. Neither is one of the five ideas above.
+
+All referenced PRs are merged into main as of `fcf5bfde20f0749f37141c0d885c1a079357ab36`. Merge status and CI success prove code integration and automated checks, not manual browser acceptance. Keep the existing AC and NFR verdicts unchanged unless new evidence is recorded in the acceptance pack or deferred validation register.
