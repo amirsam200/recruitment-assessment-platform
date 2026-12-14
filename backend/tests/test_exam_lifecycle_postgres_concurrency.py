@@ -396,6 +396,10 @@ def test_postgres_dd14_retention_dry_run_and_apply_preserve_score_and_hr_decisio
                 link.token_encrypted = "recoverable-encrypted-token"
                 question = await db.scalar(select(Question).where(Question.exam_id == exam_id))
                 option = await db.scalar(select(Option).where(Option.question_id == question.id))
+                question.image_url = "/uploads/retained-question.png"
+                option.image_url = "/uploads/retained-option.webp"
+                question_image_id = question.id
+                option_image_id = option.id
                 db.add(AttemptQuestion(attempt_id=attempt_id, question_id=question.id, position=0))
                 db.add(Answer(attempt_id=attempt_id, question_id=question.id, option_id=option.id))
                 db.add(Event(attempt_id=attempt_id, type=EventType.TAB_HIDDEN))
@@ -412,6 +416,10 @@ def test_postgres_dd14_retention_dry_run_and_apply_preserve_score_and_hr_decisio
 
             storage_root = tmp_path / "recordings"
             storage_root.mkdir()
+            image_root = tmp_path / "uploads"
+            image_root.mkdir()
+            (image_root / "retained-question.png").write_bytes(b"question-image")
+            (image_root / "retained-option.webp").write_bytes(b"option-image")
             (storage_root / "camera.webm").write_bytes(b"recording")
             recording_id = None
             async with session_factory() as db:
@@ -421,7 +429,10 @@ def test_postgres_dd14_retention_dry_run_and_apply_preserve_score_and_hr_decisio
             (chunk_dir / "0000000000-chunk.part").write_bytes(b"chunk")
             monkeypatch.setattr(
                 retention, "get_settings",
-                lambda: type("Settings", (), {"RECORDINGS_DIR": str(storage_root)})(),
+                lambda: type("Settings", (), {
+                    "RECORDINGS_DIR": str(storage_root),
+                    "IMAGE_UPLOAD_DIR": str(image_root),
+                })(),
             )
 
             async with session_factory() as db:
@@ -473,6 +484,12 @@ def test_postgres_dd14_retention_dry_run_and_apply_preserve_score_and_hr_decisio
                 assert await db.scalar(select(Recording.id).where(Recording.attempt_id == attempt_id)) is None
                 assert link.token_encrypted is None
                 assert link.token_hash != old_token_hash
+                retained_question = await db.get(Question, question_image_id)
+                retained_option = await db.get(Option, option_image_id)
+                assert retained_question.image_url == "/uploads/retained-question.png"
+                assert retained_option.image_url == "/uploads/retained-option.webp"
+                assert (image_root / "retained-question.png").read_bytes() == b"question-image"
+                assert (image_root / "retained-option.webp").read_bytes() == b"option-image"
                 decision = await db.scalar(select(HRDecision).where(HRDecision.attempt_id == attempt_id))
                 assert decision.decision == HRDecisionValue.ACCEPT
                 assert not (storage_root / "camera.webm").exists()

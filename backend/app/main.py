@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 
-from .config import get_settings, validate_security_settings
+from .config import get_settings, resolve_storage_dir, validate_security_settings
 from .db import get_engine, get_sessionmaker
 from .error_middleware import UnhandledErrorMiddleware
 from .logging_setup import setup_logging
@@ -26,7 +26,7 @@ async def lifespan(app: FastAPI):
     settings = get_settings()
     validate_security_settings(settings)
     Path(settings.RECORDINGS_DIR).mkdir(parents=True, exist_ok=True)
-    Path(settings.IMAGE_UPLOAD_DIR).mkdir(parents=True, exist_ok=True)
+    resolve_storage_dir(settings.IMAGE_UPLOAD_DIR).mkdir(parents=True, exist_ok=True)
     engine = get_engine()
     # Schema creation and upgrades are handled by the one-off app.migrate command.
     async with get_sessionmaker()() as db:
@@ -47,10 +47,11 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Okala Exam MVP API", version="0.2.0", lifespan=lifespan)
 settings = get_settings()
+IMAGE_UPLOAD_DIR = resolve_storage_dir(settings.IMAGE_UPLOAD_DIR)
 
 app.mount(
     "/uploads",
-    StaticFiles(directory=settings.IMAGE_UPLOAD_DIR, check_dir=False),
+    StaticFiles(directory=str(IMAGE_UPLOAD_DIR), check_dir=False),
     name="uploads",
 )
 

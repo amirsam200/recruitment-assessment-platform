@@ -5,8 +5,9 @@ import pytest
 from app.services.recording_chunks import (
     RecordingChunkConflict,
     assemble_recording_chunks,
-    recording_chunk_bytes,
     cleanup_recording_chunks,
+    cleanup_stale_recording_temp_files,
+    recording_chunk_bytes,
     recording_chunk_matches,
     store_recording_chunk,
 )
@@ -91,3 +92,41 @@ def test_concurrent_different_chunks_cannot_claim_same_sequence(tmp_path):
 
     assert sorted(results) == ["conflict", "stored"]
     assert recording_chunk_bytes(tmp_path, recording_id) in (5, 6)
+
+
+def test_cleanup_recording_chunks_removes_temporary_claim_and_upload_files(tmp_path):
+    recording_id = uuid4()
+    directory = tmp_path / ".recording-chunks" / str(recording_id)
+    directory.mkdir(parents=True)
+    (directory / "0000000000.part").write_bytes(b"part")
+    (directory / "0000000000.claim").write_text("claim")
+    (directory / ".upload-leftover").write_bytes(b"upload")
+    (directory / ".claim-leftover").write_bytes(b"claim-temp")
+
+    cleanup_recording_chunks(tmp_path, recording_id)
+
+    assert not directory.exists()
+
+
+def test_cleanup_stale_temp_files_removes_only_old_known_temp_files(tmp_path):
+    import os
+
+    now = 2_000_000_000.0
+    old = tmp_path / ".recording-old.tmp"
+    old.write_bytes(b"old")
+    os.utime(old, (now - 1000, now - 1000))
+    fresh = tmp_path / ".upload-fresh.tmp"
+    fresh.write_bytes(b"fresh")
+    os.utime(fresh, (now - 10, now - 10))
+    stable_claim = tmp_path / ".recording-chunks" / str(uuid4()) / "0000000000.claim"
+    stable_claim.parent.mkdir(parents=True)
+    stable_claim.write_text("stable")
+
+    report = cleanup_stale_recording_temp_files(
+        tmp_path, older_than_seconds=100, now=now
+    )
+
+    assert report == {"files_removed": 1, "bytes_removed": 3, "files_retained": 1}
+    assert not old.exists()
+    assert fresh.exists()
+    assert stable_claim.exists()

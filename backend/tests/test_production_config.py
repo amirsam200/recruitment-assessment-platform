@@ -13,9 +13,11 @@ def make_settings(**overrides):
         "ADMIN_PASSWORD": "a-unique-admin-password",
         "DATABASE_URL": "postgresql+asyncpg://app:strong-password@db:5432/okala",
         "ALLOWED_ORIGINS": ["https://hr.example.com"],
-        # Build an absolute path using the host platform's path semantics.
+        # Build absolute paths using the host platform's path semantics.
         "RECORDINGS_DIR": str(Path.cwd() / "var" / "lib" / "okala" / "recordings"),
         "RECORDINGS_DIR_CONFIGURED": True,
+        "IMAGE_UPLOAD_DIR": str(Path.cwd() / "var" / "lib" / "okala" / "uploads"),
+        "IMAGE_UPLOAD_DIR_CONFIGURED": True,
     }
     values.update(overrides)
     return SimpleNamespace(**values)
@@ -38,6 +40,9 @@ def test_production_settings_accept_strong_unique_values():
         {"RECORDINGS_DIR": "recordings"},
         {"RECORDINGS_DIR": ""},
         {"RECORDINGS_DIR_CONFIGURED": False},
+        {"IMAGE_UPLOAD_DIR": "uploads"},
+        {"IMAGE_UPLOAD_DIR": ""},
+        {"IMAGE_UPLOAD_DIR_CONFIGURED": False},
     ],
 )
 def test_production_settings_reject_development_credentials(overrides):

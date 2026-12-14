@@ -53,9 +53,10 @@ class Settings:
     )
     # Track explicit configuration separately: the resolved default is absolute too.
     RECORDINGS_DIR_CONFIGURED: bool = bool(os.getenv("RECORDINGS_DIR", "").strip())
-    # Always expose an absolute path so every storage consumer uses one canonical root.
+    IMAGE_UPLOAD_DIR_CONFIGURED: bool = bool(os.getenv("IMAGE_UPLOAD_DIR", "").strip())
+    # Always expose absolute paths so every storage consumer uses canonical roots.
     RECORDINGS_DIR: str = str(resolve_storage_dir(os.getenv("RECORDINGS_DIR", "./recordings")))
-    IMAGE_UPLOAD_DIR: str = os.getenv("IMAGE_UPLOAD_DIR", "./uploads")
+    IMAGE_UPLOAD_DIR: str = str(resolve_storage_dir(os.getenv("IMAGE_UPLOAD_DIR", "./uploads")))
     CONSENT_VERSION: str = os.getenv("CONSENT_VERSION", "v1")
     ADMIN_USERNAME: str = os.getenv("ADMIN_USERNAME", "admin")
     ADMIN_PASSWORD: str = _required("ADMIN_PASSWORD")
@@ -85,6 +86,11 @@ def validate_security_settings(settings: Settings) -> None:
         or not Path(getattr(settings, "RECORDINGS_DIR", "")).expanduser().is_absolute()
     ):
         problems.append("RECORDINGS_DIR must be an explicitly configured absolute path in production")
+    if (
+        not getattr(settings, "IMAGE_UPLOAD_DIR_CONFIGURED", False)
+        or not Path(getattr(settings, "IMAGE_UPLOAD_DIR", "")).expanduser().is_absolute()
+    ):
+        problems.append("IMAGE_UPLOAD_DIR must be an explicitly configured absolute path in production")
 
     if problems:
         raise RuntimeError("Unsafe production configuration: " + "; ".join(problems))

@@ -3,12 +3,17 @@ from __future__ import annotations
 import hashlib
 import os
 import tempfile
+import time
 from pathlib import Path
 from uuid import UUID
 
 
 class RecordingChunkConflict(ValueError):
     """A chunk sequence or id was reused with different content."""
+
+
+TEMP_FILE_PREFIXES = (".upload-", ".claim-", ".recording-")
+TEMP_FILE_MAX_AGE_SECONDS = 24 * 60 * 60
 
 
 def _chunk_directory(root: Path, recording_id: UUID) -> Path:
@@ -136,13 +141,61 @@ def assemble_recording_chunks(root: Path, recording_id: UUID, target: Path) -> i
 
 
 def cleanup_recording_chunks(root: Path, recording_id: UUID) -> None:
+    """Remove chunks and all known temporary files after a recording is committed."""
     directory = _chunk_directory(root, recording_id)
     if not directory.exists():
         return
     try:
-        for chunk in (*directory.glob("*.part"), *directory.glob("*.claim")):
-            chunk.unlink(missing_ok=True)
+        for pattern in ("*.part", "*.claim", ".upload-*", ".claim-*"):
+            for item in directory.glob(pattern):
+                if item.is_file() and not item.is_symlink():
+                    item.unlink(missing_ok=True)
         directory.rmdir()
     except OSError:
         # Best-effort cleanup; never invalidate a successfully completed recording.
         pass
+
+
+def cleanup_stale_recording_temp_files(
+    root: Path,
+    *,
+    older_than_seconds: int = TEMP_FILE_MAX_AGE_SECONDS,
+    now: float | None = None,
+) -> dict[str, int]:
+    """Remove only known temporary files older than the safety window.
+
+    Fresh temporary files are retained because an upload or assembly may still
+    be active. Stable per-sequence .claim files are never considered temporary.
+    """
+    storage_root = Path(root).resolve()
+    if not storage_root.is_dir():
+        return {"files_removed": 0, "bytes_removed": 0, "files_retained": 0}
+    cutoff = (time.time() if now is None else now) - max(0, older_than_seconds)
+    files_removed = bytes_removed = files_retained = 0
+
+    for item in storage_root.rglob("*"):
+        if not item.is_file() or item.is_symlink() or not item.name.startswith(TEMP_FILE_PREFIXES):
+            continue
+        try:
+            resolved = item.resolve()
+            if storage_root not in resolved.parents:
+                continue
+            stat = item.stat()
+            if stat.st_mtime <= cutoff:
+                size = stat.st_size
+                item.unlink()
+                files_removed += 1
+                bytes_removed += size
+            else:
+                files_retained += 1
+        except FileNotFoundError:
+            # Another completed upload may have removed it concurrently.
+            continue
+        except OSError:
+            files_retained += 1
+
+    return {
+        "files_removed": files_removed,
+        "bytes_removed": bytes_removed,
+        "files_retained": files_retained,
+    }

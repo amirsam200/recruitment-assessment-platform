@@ -7,6 +7,7 @@
 - [معماری فعلی](docs/ARCHITECTURE.md)
 - [راهنمای HR](docs/HR_GUIDE.md)
 - [محدودیت‌ها و ملاحظات استقرار](docs/LIMITATIONS.md)
+- [راهنمای عملیات ذخیره‌سازی و ممیزی فایل‌ها](docs/STORAGE_OPERATIONS.md)
 - [ماتریس جامع انطباق با PRD](docs/PRD_TRACEABILITY.md)
 - [شواهد تست و اعتبارسنجی](docs/TEST_EVIDENCE.md)
 - [نتایج Load Test و Smoke](docs/LOAD_TEST_RESULT.md)
@@ -79,7 +80,8 @@ python scripts/seed_demo.py
 - endpoint: `POST /api/v1/hr/images`
 - `multipart/form-data` با فیلد `file`
 - JPEG، PNG و WebP معتبر، حداکثر ۵ مگابایت
-- ذخیره در مسیر `IMAGE_UPLOAD_DIR` و ارائه از مسیر `/uploads/{filename}`
+- ذخیره در مسیر مطلق و canonical `IMAGE_UPLOAD_DIR` و ارائه از مسیر `/uploads/{filename}`
+- در Production، هر دو مسیر `RECORDINGS_DIR` و `IMAGE_UPLOAD_DIR` باید صریحاً به‌صورت مطلق تنظیم شوند.
 - فقط HR احرازشده اجازه آپلود دارد.
 
 ## Recording
@@ -93,7 +95,16 @@ python -m scripts.storage_audit
 python -m scripts.storage_audit --json
 ```
 
-این ابزار فایل ضبطی را تغییر یا حذف نمی‌کند. فایل‌های ارجاع‌شده اما مفقود، فایل‌های نهایی بدون رکورد، مسیرهای نامعتبر و پوشه‌های chunk یتیم یا متعلق به segment بسته‌شده را گزارش می‌کند. کد خروجی ۱ به معنی وجود مورد نیازمند بررسی است.
+این ابزار فقط‌خواندنی است و ضبط‌ها، Chunkها، فایل‌های موقت و تصاویر سؤال/گزینه را با مرجع دیتابیس تطبیق می‌دهد. فایل‌های مفقود، یتیم، مسیرهای نامعتبر و فایل‌های موقت قدیمی‌تر از ۲۴ ساعت را گزارش می‌کند. کد خروجی ۱ به معنی وجود مورد نیازمند بررسی است. راهنمای کامل در `docs/STORAGE_OPERATIONS.md` آمده است.
+
+پاک‌سازی فایل‌های موقت ضبط نیز Dry Run پیش‌فرض دارد:
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.cleanup_recording_temp_files
+.\.venv\Scripts\python.exe -m scripts.cleanup_recording_temp_files --apply
+```
+
+فقط فایل‌های موقت شناخته‌شده قدیمی‌تر از ۲۴ ساعت در حالت `--apply` حذف می‌شوند؛ فایل‌های ضبط نهایی و تصاویر آزمون حذف نمی‌شوند.
 
 ## AI
 
@@ -136,7 +147,7 @@ python scripts/load_test.py --smoke --long
 - `DATABASE_URL` با اعتبارنامه غیرتوسعه‌ای
 - `ALLOWED_ORIGINS` شامل Originهای HTTPS دقیق فرانت‌اند
 - HTTPS برای کوکی‌های Secure
-- پشتیبان‌گیری دیتابیس و فایل‌ها و پایش فضای دیسک
+- پشتیبان‌گیری دیتابیس و هر دو مسیر فایل، تست Restore و پایش فضای دیسک
 
 محدودسازی ورود ناموفق فعلی process-local است؛ استقرار چند worker یا چند instance به ذخیره‌ساز مشترک نیاز دارد. تغییر `ADMIN_PASSWORD` پس از ایجاد کاربر اولیه، گذرواژه کاربر موجود را خودکار عوض نمی‌کند.
 
