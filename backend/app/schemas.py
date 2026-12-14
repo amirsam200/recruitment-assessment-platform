@@ -336,6 +336,14 @@ class QuestionBankItemOut(APIModel):
     options: list[QuestionBankOptionOut]
 
 
+class QuestionBankUsageOut(BaseModel):
+    exam_id: UUID
+    exam_title: str
+    exam_status: ExamStatus
+    first_added_at: datetime
+    question_count: int = Field(ge=1)
+
+
 class QuestionBankBulkSaveRequest(BaseModel):
     question_ids: list[UUID] = Field(min_length=1, max_length=100)
     category_id: UUID | None = None
