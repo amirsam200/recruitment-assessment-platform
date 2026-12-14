@@ -19,7 +19,7 @@ ALTER TABLE candidates ADD COLUMN IF NOT EXISTS profile_id UUID NULL;
 -- people automatically: shared email/phone can be stale or belong to families.
 DO $$
 DECLARE row_candidate RECORD;
-DECLARE profile_uuid UUID;
+profile_uuid UUID;
 BEGIN
     FOR row_candidate IN
         SELECT c.id, c.first_name, c.last_name, c.email, c.phone,
