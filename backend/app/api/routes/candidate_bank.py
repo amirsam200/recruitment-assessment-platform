@@ -98,12 +98,7 @@ async def update_candidate_profile(
     db: AsyncSession = Depends(get_db),
 ):
     profile = await _get_profile(db, profile_id, user.organization_id, lock=True)
-    if (
-        profile.first_name == "داوطلب"
-        and profile.last_name == "ناشناس"
-        and not profile.email
-        and not profile.phone
-    ):
+    if profile.anonymized_at is not None:
         raise api_error(
             "CANDIDATE_PROFILE_ANONYMIZED",
             "This profile has passed its retention period and cannot be restored.",
