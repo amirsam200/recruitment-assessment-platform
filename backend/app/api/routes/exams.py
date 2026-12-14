@@ -375,10 +375,20 @@ async def delete_question(
 
 
 @router.post("/exams/{exam_id}/candidates", response_model=CandidateOut, status_code=status.HTTP_201_CREATED)
+def ensure_candidate_add_window_open(exam: Exam) -> None:
+    if datetime.now(timezone.utc) >= exam.link_end_at:
+        raise api_error(
+            "CANDIDATE_WINDOW_CLOSED",
+            "Candidates can only be added before the exam link window ends.",
+            status.HTTP_409_CONFLICT,
+        )
+
+
 async def create_candidate(exam_id: UUID, payload: CandidateCreate, user: HRUser = Depends(get_current_hr), db: AsyncSession = Depends(get_db)):
     exam = await get_owned_exam(db, exam_id, user)
     if exam.status == ExamStatus.CANCELLED:
         raise api_error("EXAM_CANCELLED", "Cannot add candidates to a cancelled exam.")
+    ensure_candidate_add_window_open(exam)
     profile = CandidateProfile(
         organization_id=user.organization_id,
         created_by=user.id,
