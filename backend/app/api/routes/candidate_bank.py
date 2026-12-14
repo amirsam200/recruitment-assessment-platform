@@ -152,4 +152,5 @@ async def add_profile_to_exam(
     except IntegrityError:
         await db.rollback()
         raise api_error("CANDIDATE_ALREADY_IN_EXAM", "This candidate is already assigned to the exam.", status.HTTP_409_CONFLICT)
-    return profile
+    await db.refresh(membership)
+    return membership
