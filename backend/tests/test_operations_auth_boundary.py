@@ -91,3 +91,41 @@ def test_technical_support_can_read_content_blind_operational_events(client):
     assert isinstance(response.json(), list)
     for event in response.json():
         assert set(event) == {"error_id", "occurred_at", "method", "route", "exception_type"}
+
+
+def test_technical_support_health_response_does_not_expose_storage_paths(client):
+    from app.db import get_db
+    from app.dependencies import get_current_ops_user
+    from app.main import app
+    from app.models import SystemAdmin
+    from uuid import uuid4
+
+    class FakeDB:
+        async def execute(self, statement):
+            return 1
+
+    async def override_db():
+        yield FakeDB()
+
+    support_user = SystemAdmin(
+        id=uuid4(),
+        username="support-reader",
+        password_hash="not-used",
+        name="Support Reader",
+        role="TECH_SUPPORT",
+        is_active=True,
+    )
+    app.dependency_overrides[get_current_ops_user] = lambda: support_user
+    app.dependency_overrides[get_db] = override_db
+    try:
+        response = client.get("/api/v1/ops/support/health")
+    finally:
+        app.dependency_overrides.pop(get_current_ops_user, None)
+        app.dependency_overrides.pop(get_db, None)
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["application"] == "healthy"
+    assert payload["database"] == "healthy"
+    assert "RECORDINGS_DIR" not in repr(payload)
+    assert "IMAGE_UPLOAD_DIR" not in repr(payload)
