@@ -11,7 +11,7 @@ from ...enums import ExamStatus
 from ...errors import api_error
 from ...models import Candidate, CandidateProfile, HRUser
 from ...schemas import CandidateOut, CandidateProfileCreate, CandidateProfileOut, CandidateProfileUpdate
-from .exams import get_owned_exam
+from .exams import ensure_candidate_add_window_open, get_owned_exam
 
 router = APIRouter(prefix="/hr", tags=["candidate-bank"])
 
@@ -132,6 +132,7 @@ async def add_profile_to_exam(
     exam = await get_owned_exam(db, exam_id, user)
     if exam.status == ExamStatus.CANCELLED:
         raise api_error("EXAM_CANCELLED", "Cannot add candidates to a cancelled exam.")
+    ensure_candidate_add_window_open(exam)
     profile = await _get_profile(db, profile_id, user.organization_id, lock=True)
     if not profile.is_active:
         raise api_error("CANDIDATE_PROFILE_INACTIVE", "Inactive candidate profiles cannot be added to an exam.", status.HTTP_409_CONFLICT)
