@@ -63,7 +63,8 @@ API با پیشوند `/api/v1` ارائه می‌شود. قرارداد endpoin
 
 - Organization ← HRUser ← Exam ← Question ← Option
 - Organization ← Exam ← Candidate
-- Organization ← QuestionBank (planned)
+- Organization ← QuestionCategory ← QuestionBankItem ← QuestionBankOption
+- QuestionBankItem ← Question (exam snapshot; optional source reference)
 - Exam ← Candidate ← CandidateLink
 - CandidateLink ← Attempt
 - Attempt ← AttemptQuestion، Answer، Event، Recording و HRDecision
@@ -77,6 +78,14 @@ API با پیشوند `/api/v1` ارائه می‌شود. قرارداد endpoin
 - برای هر Attempt حداکثر یک تصمیم جاری HR نگهداری می‌شود.
 
 جزئیات جدول‌ها در [ERD.md](ERD.md) آمده است.
+
+## بانک سؤال
+
+- بانک سؤال مستقل از سؤال‌های آزمون و در سطح سازمان نگهداری می‌شود.
+- هر سؤال بانک گزینه‌ها، کلید پاسخ، بارم پیشنهادی، دسته‌بندی، دشواری، نوع و مهارت دارد.
+- هنگام افزودن به آزمون، داده سؤال و گزینه‌ها کپی می‌شود؛ `questions.bank_item_id` فقط منشأ را ثبت می‌کند و تغییرات بعدی بانک روی آزمون اثر نمی‌گذارد.
+- حذف از بانک در نسخه فعلی به‌صورت آرشیو نرم است؛ snapshotهای آزمون حفظ می‌شوند.
+- HR می‌تواند یک سؤال یا حداکثر ۱۰۰ سؤال یک آزمون را به‌صورت گروهی در بانک ذخیره کند؛ تکرار عملیات برای سؤال متصل، همان آیتم بانک را برمی‌گرداند.
 
 ## چرخه آزمون و تلاش
 

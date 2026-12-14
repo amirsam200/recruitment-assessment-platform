@@ -13,7 +13,7 @@ from .models import HRUser, Organization, SystemAdmin
 from .security import hash_password
 from .security_controls import is_allowed_origin, origin_from_header
 from .request_limits import RequestBodyLimitMiddleware
-from .api.routes import auth, candidate, exams, hr_review, images, uploads, ops
+from .api.routes import auth, candidate, exams, hr_review, images, uploads, ops, question_bank
 from .services.storage import get_storage, run_storage
 
 # Configure logging after uvicorn's dictConfig, including in --reload child processes.
@@ -121,6 +121,7 @@ async def health() -> dict[str, str]:
 
 app.include_router(auth.router, prefix="/api/v1")
 app.include_router(ops.router, prefix="/api/v1")
+app.include_router(question_bank.router, prefix="/api/v1")
 app.include_router(exams.router, prefix="/api/v1")
 app.include_router(candidate.router, prefix="/api/v1")
 app.include_router(hr_review.router, prefix="/api/v1")

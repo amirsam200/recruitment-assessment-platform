@@ -17,6 +17,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -111,6 +112,7 @@ class Exam(TimestampMixin, Base):
 
 class Question(TimestampMixin, Base):
     __tablename__ = "questions"
+    __table_args__ = (Index("ix_questions_bank_item", "bank_item_id"),)
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
     exam_id: Mapped[UUID] = mapped_column(ForeignKey("exams.id", ondelete="CASCADE"), nullable=False)
@@ -122,7 +124,11 @@ class Question(TimestampMixin, Base):
         ForeignKey("options.id", use_alter=True, name="fk_question_correct_option", ondelete="SET NULL"),
         nullable=True,
     )
+    bank_item_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("question_bank_items.id", ondelete="SET NULL"), nullable=True
+    )
 
+    bank_item: Mapped["QuestionBankItem | None"] = relationship()
     exam: Mapped["Exam"] = relationship(back_populates="questions")
     options: Mapped[list["Option"]] = relationship(
         back_populates="question",
@@ -152,6 +158,91 @@ class Option(Base):
     question: Mapped["Question"] = relationship(
         back_populates="options", foreign_keys=[question_id]
     )
+
+
+
+class QuestionCategory(TimestampMixin, Base):
+    __tablename__ = "question_categories"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "slug", name="uq_question_category_org_slug"),
+        Index("ix_question_categories_org_active", "organization_id", "is_active"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    parent_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("question_categories.id", ondelete="SET NULL"), nullable=True
+    )
+    created_by: Mapped[UUID] = mapped_column(ForeignKey("hr_users.id"), nullable=False)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    slug: Mapped[str] = mapped_column(String(120), nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+    parent: Mapped["QuestionCategory | None"] = relationship(
+        remote_side="QuestionCategory.id", back_populates="children"
+    )
+    children: Mapped[list["QuestionCategory"]] = relationship(back_populates="parent")
+
+
+class QuestionBankItem(TimestampMixin, Base):
+    __tablename__ = "question_bank_items"
+    __table_args__ = (
+        CheckConstraint("score > 0", name="ck_question_bank_score_positive"),
+        CheckConstraint("difficulty IN ('EASY', 'MEDIUM', 'HARD')", name="ck_question_bank_difficulty"),
+        CheckConstraint("question_type = 'SINGLE_CHOICE'", name="ck_question_bank_type"),
+        Index("ix_question_bank_org_active", "organization_id", "is_active"),
+        Index("ix_question_bank_category", "category_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    created_by: Mapped[UUID] = mapped_column(ForeignKey("hr_users.id"), nullable=False)
+    category_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("question_categories.id", ondelete="SET NULL"), nullable=True
+    )
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    image_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    score: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    difficulty: Mapped[str] = mapped_column(String(20), nullable=False, default="MEDIUM")
+    question_type: Mapped[str] = mapped_column(String(30), nullable=False, default="SINGLE_CHOICE")
+    skill: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+    category: Mapped["QuestionCategory | None"] = relationship()
+    options: Mapped[list["QuestionBankOption"]] = relationship(
+        back_populates="question",
+        cascade="all, delete-orphan",
+        order_by="QuestionBankOption.display_order",
+    )
+
+
+class QuestionBankOption(Base):
+    __tablename__ = "question_bank_options"
+    __table_args__ = (
+        UniqueConstraint("question_id", "display_order", name="uq_question_bank_option_order"),
+        Index("ix_question_bank_options_question", "question_id"),
+        Index(
+            "uq_question_bank_option_single_correct",
+            "question_id",
+            unique=True,
+            postgresql_where=text("is_correct IS TRUE"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    question_id: Mapped[UUID] = mapped_column(
+        ForeignKey("question_bank_items.id", ondelete="CASCADE"), nullable=False
+    )
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    image_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    display_order: Mapped[int] = mapped_column(Integer, nullable=False)
+    is_correct: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+    question: Mapped["QuestionBankItem"] = relationship(back_populates="options")
 
 
 class Candidate(TimestampMixin, Base):

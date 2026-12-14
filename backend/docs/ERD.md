@@ -6,10 +6,13 @@
 
 - `organizations`
 - `system_admins`
+- `question_categories`
+- `question_bank_items`
+- `question_bank_options`
 
 - `hr_users` (دارای `organization_id`)
 - `exams`
-- `questions`
+- `questions` (دارای `bank_item_id` اختیاری)
 - `options`
 - `candidates`
 - `candidate_links`
@@ -25,12 +28,20 @@
 ```text
 Organization 1---N HRUser
 Organization 1---N Exam
+Organization 1---N QuestionCategory
+Organization 1---N QuestionBankItem
+QuestionCategory 1---N QuestionCategory (parent/child)
+QuestionBankItem 1---N QuestionBankOption
+QuestionBankItem 1---N Question (exam snapshots)
+QuestionBankOption: at most one correct option per bank item (partial unique index)
 SystemAdmin (global, isolated from HRUser)
 ```
 
 
 ```text
-HRUser 1---N Exam (creator/audit)\nOrganization 1---N HRUser\nOrganization 1---N Exam
+HRUser 1---N Exam (creator/audit)
+Organization 1---N HRUser
+Organization 1---N Exam
 Exam 1---N Question
 Question 1---N Option
 Exam 1---N Candidate

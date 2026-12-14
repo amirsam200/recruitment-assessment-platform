@@ -62,6 +62,8 @@ Migrationهای SQL به‌ترتیب شماره و با فرمان `python -m a
 2. `migrations/002_add_candidate_link_encrypted_token.sql`
 3. `migrations/003_add_attempt_pause_and_session_fields.sql`
 4. `migrations/004_organizations_and_system_admins.sql`
+5. `migrations/005_question_bank.sql`
+5. `migrations/005_question_bank.sql`
 
 برای استقرار Production، این فرمان را به‌عنوان مرحله مستقل و فقط یک‌بار در هر Release، پیش از بالا آوردن Workerهای جدید اجرا کنید. قفل Advisory در PostgreSQL اجرای هم‌زمان Migrationها را سریالی می‌کند. اجرای فرمان به اتصال دیتابیس با مجوز ایجاد جدول و تغییر Schema نیاز دارد.
 

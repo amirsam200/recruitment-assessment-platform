@@ -67,6 +67,21 @@ HR users can upload question and option images using `multipart/form-data` with 
 - The returned `image_url` can be used in question and option create/update requests.
 - Uploaded images are served from `GET /uploads/{filename}` for display in the candidate interface. The route delegates file delivery to the configured StorageBackend adapter; URLs remain unchanged.
 
+## Question Bank
+
+- `GET /hr/question-categories`
+- `POST /hr/question-categories`
+- `GET /hr/question-bank` (filters: `search`, `category_id`, `difficulty`, `include_archived`; pagination: `limit`, `offset`)
+- `POST /hr/question-bank`
+- `GET /hr/question-bank/{item_id}`
+- `PATCH /hr/question-bank/{item_id}`
+- `POST /hr/question-bank/{item_id}/archive`
+- `POST /hr/exams/{exam_id}/questions/from-bank/{item_id}`
+- `POST /hr/exams/{exam_id}/questions/{question_id}/save-to-bank`
+- `POST /hr/exams/{exam_id}/questions/save-to-bank` (bulk; up to 100 question IDs)
+
+Bank items are organization-scoped and support hierarchical categories, difficulty (EASY/MEDIUM/HARD), skill and single-choice options. Archiving is soft; existing exam questions remain available. HR can back up one question or select up to 100 questions from an exam for bulk backup. Repeating a backup for an exam question already linked to a bank item returns that same item instead of duplicating it. Adding a bank item to an exam copies its text, image, score, options and correct answer into the existing exam-question model. The exam snapshot is independent: later edits or archival of the bank item do not modify that exam. `questions.bank_item_id` records the source for traceability.
+
 ## Candidates / Links
 
 - `POST /exams/{exam_id}/candidates`

@@ -1,5 +1,6 @@
 from datetime import datetime
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
@@ -200,6 +201,139 @@ class QuestionCandidateView(APIModel):
     text: str
     image_url: str | None
     options: list[OptionOut]
+
+
+class QuestionBankOptionCreate(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)
+    image_url: str | None = None
+    display_order: int = Field(ge=1, le=6)
+
+    @model_validator(mode="after")
+    def normalize_option_text(self):
+        self.text = self.text.strip()
+        if not self.text:
+            raise ValueError("Option text cannot be blank")
+        return self
+
+
+class QuestionBankOptionOut(APIModel):
+    id: UUID
+    text: str
+    image_url: str | None
+    display_order: int
+    is_correct: bool
+
+
+class QuestionBankItemCreate(BaseModel):
+    text: str = Field(min_length=1, max_length=20000)
+    image_url: str | None = None
+    score: Decimal = Field(gt=0)
+    options: list[QuestionBankOptionCreate] = Field(min_length=2, max_length=6)
+    correct_option_index: int = Field(ge=0, le=5)
+    category_id: UUID | None = None
+    difficulty: Literal["EASY", "MEDIUM", "HARD"] = "MEDIUM"
+    question_type: Literal["SINGLE_CHOICE"] = "SINGLE_CHOICE"
+    skill: str | None = Field(default=None, max_length=120)
+
+    @model_validator(mode="after")
+    def validate_question(self):
+        self.text = self.text.strip()
+        if not self.text:
+            raise ValueError("Question text cannot be blank")
+        if self.skill is not None:
+            self.skill = self.skill.strip() or None
+        if self.correct_option_index >= len(self.options):
+            raise ValueError("correct_option_index is outside the options list")
+        orders = [option.display_order for option in self.options]
+        if len(set(orders)) != len(orders):
+            raise ValueError("option display_order values must be unique")
+        return self
+
+
+class QuestionBankItemUpdate(BaseModel):
+    text: str | None = Field(default=None, min_length=1, max_length=20000)
+    image_url: str | None = None
+    score: Decimal | None = Field(default=None, gt=0)
+    options: list[QuestionBankOptionCreate] | None = Field(default=None, min_length=2, max_length=6)
+    correct_option_index: int | None = Field(default=None, ge=0, le=5)
+    category_id: UUID | None = None
+    difficulty: Literal["EASY", "MEDIUM", "HARD"] | None = None
+    question_type: Literal["SINGLE_CHOICE"] | None = None
+    skill: str | None = Field(default=None, max_length=120)
+
+    @model_validator(mode="after")
+    def validate_update(self):
+        if self.text is not None:
+            self.text = self.text.strip()
+            if not self.text:
+                raise ValueError("Question text cannot be blank")
+        if self.skill is not None:
+            self.skill = self.skill.strip() or None
+        if self.options is not None:
+            if self.correct_option_index is None:
+                raise ValueError("correct_option_index is required when options are updated")
+            if self.correct_option_index >= len(self.options):
+                raise ValueError("correct_option_index is outside the options list")
+            orders = [option.display_order for option in self.options]
+            if len(set(orders)) != len(orders):
+                raise ValueError("option display_order values must be unique")
+        elif self.correct_option_index is not None:
+            raise ValueError("options are required when correct_option_index is provided")
+        if not self.model_fields_set:
+            raise ValueError("At least one field must be provided")
+        return self
+
+
+class QuestionBankItemOut(APIModel):
+    id: UUID
+    text: str
+    image_url: str | None
+    score: Decimal
+    category_id: UUID | None
+    difficulty: str
+    question_type: str
+    skill: str | None
+    is_active: bool
+    options: list[QuestionBankOptionOut]
+
+
+class QuestionBankBulkSaveRequest(BaseModel):
+    question_ids: list[UUID] = Field(min_length=1, max_length=100)
+    category_id: UUID | None = None
+    difficulty: Literal["EASY", "MEDIUM", "HARD"] = "MEDIUM"
+    skill: str | None = Field(default=None, max_length=120)
+
+    @model_validator(mode="after")
+    def validate_unique_question_ids(self):
+        if len(set(self.question_ids)) != len(self.question_ids):
+            raise ValueError("question_ids must be unique")
+        return self
+
+
+class QuestionBankBulkSaveResponse(BaseModel):
+    saved_count: int
+    items: list[QuestionBankItemOut]
+
+
+class QuestionCategoryCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    slug: str = Field(min_length=2, max_length=120, pattern=r"^[a-z0-9][a-z0-9-]*$")
+    parent_id: UUID | None = None
+
+    @model_validator(mode="after")
+    def validate_name(self):
+        self.name = self.name.strip()
+        if len(self.name) < 2:
+            raise ValueError("Category name must contain at least two non-space characters")
+        return self
+
+
+class QuestionCategoryOut(APIModel):
+    id: UUID
+    name: str
+    slug: str
+    parent_id: UUID | None
+    is_active: bool
 
 
 class CandidateCreate(BaseModel):
