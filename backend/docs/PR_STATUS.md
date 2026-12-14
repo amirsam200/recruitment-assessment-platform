@@ -89,3 +89,41 @@ Backend CI run `49105677782` and Frontend CI run `49105677748` passed on that ex
 PR #46 (HR Investigator Agent) is merged into main as `4b7c2f7`. Its rule-based read-only planner, allowlisted tools, authenticated endpoint and HR UI are part of the current baseline.
 
 The retention/traceability update is tracked in the current PR based on `4b7c2f7`; it remains unmerged until its CI and review gates pass.
+
+
+
+## Authoritative refresh: 2026-12-14 (PRs through #77)
+
+This section supersedes the historical inventory/count above for the current repository snapshot.
+
+GitHub's complete first-page listing (100 per page; 68 PR records returned, with no additional page) currently reports:
+- **68 total PRs**
+- **61 merged**
+- **7 closed without merge**
+- **0 open**
+
+Closed without merge: #1, #12, #28, #44, #45, #47 and #69. In particular, #69 was superseded by #70; #44 was superseded by the merged #46 implementation; #45/#47 were superseded by the merged traceability/retention work. Do not count these as merged.
+
+### Product expansion PR map
+
+| Idea / capability | PRs | Current disposition |
+|---|---|---|
+| Operations panel and organization-scoped HR accounts | #64 | Merged |
+| Question bank backend and HR interface | #65, #66 | Merged |
+| Candidate bank backend and HR interface | #67, #68 | Merged; later integrated HR UI improvements in #73 |
+| Hierarchical HR sidebar and Dark Mode | #70 | Merged; integration baseline consolidated in #73 |
+| Content-blind Technical Support role | #71 | Merged; additional sixth capability, not one of the five ideas |
+| CircleCI checks | #72 | Merged; CI infrastructure, not a product feature |
+| Candidate-bank and HR interface integration | #73 | Merged |
+| Preserve question option images while editing | #74 | Merged |
+| Candidate snapshot semantics and invitation flow | #75 | Merged |
+| Hierarchical question categories | #76 | Merged |
+| Question-bank usage history | #77 | Merged |
+
+### Current main and CI
+
+- Main: `fcf5bfde20f0749f37141c0d885c1a079357ab36` (merge of #77).
+- Exact main commit checks: `backend-tests: success`, `frontend-checks: success`.
+- PR #77 head: `36820eccf4e7452de50888dbd2ac3b1ad1ddcab0`; both PR checks succeeded before merge.
+
+Historical entries above this addendum remain useful as snapshots, but their old counts and main SHAs are not current.
