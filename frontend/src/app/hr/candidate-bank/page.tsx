@@ -145,7 +145,7 @@ export default function CandidateBankPage() {
                 <div className="candidate-bank-person"><strong>{profile.first_name} {profile.last_name}</strong><span>{profile.email || "بدون ایمیل"}</span><span>{profile.phone || "بدون شماره تلفن"}</span></div>
                 <span className={profile.is_active && !profile.anonymized_at ? "badge candidate-bank-active" : "badge candidate-bank-inactive"}>{profile.anonymized_at ? "ناشناس‌سازی‌شده" : profile.is_active ? "فعال" : "غیرفعال"}</span>
                 <div className="candidate-bank-actions">
-                  <button className="btn secondary" onClick={() => editProfile(profile)} disabled={saving}>ویرایش</button>
+                  <button className="btn secondary" onClick={() => editProfile(profile)} disabled={saving || !!profile.anonymized_at}>ویرایش</button>
                   <button className="btn secondary" onClick={() => void toggleActive(profile)} disabled={saving || !!profile.anonymized_at}>{profile.anonymized_at ? "غیرقابل‌بازیابی" : profile.is_active ? "غیرفعال‌سازی" : "فعال‌سازی"}</button>
                   <button className="btn primary" onClick={() => void addToExam(profile)} disabled={saving || !profile.is_active || !!profile.anonymized_at || !selectedExamId}>افزودن به آزمون</button>
                 </div>
