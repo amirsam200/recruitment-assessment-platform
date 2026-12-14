@@ -374,7 +374,6 @@ async def delete_question(
 
 
 
-@router.post("/exams/{exam_id}/candidates", response_model=CandidateOut, status_code=status.HTTP_201_CREATED)
 def ensure_candidate_add_window_open(exam: Exam) -> None:
     if datetime.now(timezone.utc) >= exam.link_end_at:
         raise api_error(
@@ -384,6 +383,7 @@ def ensure_candidate_add_window_open(exam: Exam) -> None:
         )
 
 
+@router.post("/exams/{exam_id}/candidates", response_model=CandidateOut, status_code=status.HTTP_201_CREATED)
 async def create_candidate(exam_id: UUID, payload: CandidateCreate, user: HRUser = Depends(get_current_hr), db: AsyncSession = Depends(get_db)):
     exam = await get_owned_exam(db, exam_id, user)
     if exam.status == ExamStatus.CANCELLED:
