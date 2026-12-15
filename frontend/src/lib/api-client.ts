@@ -546,14 +546,17 @@ export const api = {
     ),
 
   getHRAttempts: (
-    examId: string,
+    examId?: string,
     filters?: { status?: string; recording?: "COMPLETE" | "INCOMPLETE"; decision?: string }
   ) => {
-    const query = new URLSearchParams({ exam_id: examId });
+    const query = new URLSearchParams();
+    if (examId) query.set("exam_id", examId);
     if (filters?.status) query.set("attempt_status", filters.status);
     if (filters?.recording) query.set("recording_complete", String(filters.recording === "COMPLETE"));
     if (filters?.decision) query.set("decision", filters.decision);
-    return request<AttemptListItemOut[]>(`/hr/attempts?${query.toString()}`);
+    const queryString = query.toString();
+    const suffix = queryString ? `?${queryString}` : "";
+    return request<AttemptListItemOut[]>(`/hr/attempts${suffix}`);
   },
 
   getHRAttemptDetail: (attemptId: string) =>

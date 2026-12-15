@@ -993,3 +993,21 @@ a { color: inherit; }
 :root[data-theme="dark"] .pill.ok { background: #1c382f; color: #70d7ae; border-color: #315a49; }
 :root[data-theme="dark"] .pill { border: 1px solid var(--border); }
 :root[data-theme="dark"] .candidate-bank-success { background: #1c382f; color: #70d7ae; }
+
+
+/* Global HR attempts list */
+.hr-attempts-page{gap:24px}
+.hr-attempts-summary{grid-template-columns:repeat(3,minmax(0,1fr))}
+.hr-attempts-filter-card{gap:18px}
+.hr-attempts-filter-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.hr-attempts-clear{justify-self:start}
+@media(max-width:980px){
+  .hr-attempts-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:760px){
+  .hr-attempts-page .hr-page-intro{align-items:flex-start;flex-direction:column}
+  .hr-attempts-page .hr-page-intro>.btn{width:100%}
+  .hr-attempts-summary{grid-template-columns:1fr}
+  .hr-attempts-filter-grid{grid-template-columns:1fr}
+  .hr-attempts-clear{width:100%}
+}
