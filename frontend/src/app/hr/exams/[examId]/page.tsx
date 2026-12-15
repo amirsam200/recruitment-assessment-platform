@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { api, ApiError, getImageUrl } from "@/lib/api-client";
 import type { ExamDetail } from "@/types/hr";
@@ -103,6 +103,29 @@ export default function ExamDetailsPage() {
     void loadAttempts();
   }, [loadAttempts]);
 
+  const resultAnalytics = useMemo(() => {
+    const scoredAttempts = attempts.flatMap(({ attempt }) => {
+      if (attempt.score === null || attempt.max_score === null) return [];
+      const score = Number(attempt.score);
+      const maxScore = Number(attempt.max_score);
+      if (!Number.isFinite(score) || !Number.isFinite(maxScore) || maxScore <= 0) return [];
+      return [{ percentage: (score / maxScore) * 100 }];
+    });
+
+    const averagePercentage = scoredAttempts.length
+      ? scoredAttempts.reduce((sum, item) => sum + item.percentage, 0) / scoredAttempts.length
+      : null;
+
+    return {
+      total: attempts.length,
+      scored: scoredAttempts.length,
+      averagePercentage,
+      accepted: attempts.filter(({ decision }) => decision === "ACCEPT").length,
+      rejected: attempts.filter(({ decision }) => decision === "REJECT").length,
+      needsReview: attempts.filter(({ decision }) => decision === "NEEDS_REVIEW").length,
+      pendingDecision: attempts.filter(({ attempt, decision }) => decision === null && ["SUBMITTED", "TIMED_OUT", "INTERRUPTED"].includes(attempt.status)).length,
+    };
+  }, [attempts]);
 
   async function handlePublish() {
     if (!window.confirm("آیا از انتشار این آزمون اطمینان دارید؟")) {
@@ -380,6 +403,41 @@ export default function ExamDetailsPage() {
             </select>
           </label>
         </div>
+        {!attemptsLoading && !attemptsError && attempts.length > 0 && (
+          <section className="stack" aria-label="خلاصه آماری نتایج">
+            <div className="candidate-section-heading">
+              <div><span className="eyebrow">نمای کلی</span><h3>خلاصه نتایج مطابق فیلترها</h3></div>
+              <span className="exam-count-chip">بر اساس {resultAnalytics.total.toLocaleString("fa-IR")} تلاش</span>
+            </div>
+            <div className="hr-stat-grid hr-attempts-summary">
+              <article className="hr-stat-card">
+                <div className="hr-stat-top"><span className="hr-stat-icon neutral">◎</span><span className="hr-stat-label">کل تلاش‌ها</span></div>
+                <strong>{resultAnalytics.total.toLocaleString("fa-IR")}</strong>
+                <span className="hr-stat-caption">مطابق فیلترهای انتخاب‌شده</span>
+              </article>
+              <article className="hr-stat-card">
+                <div className="hr-stat-top"><span className="hr-stat-icon green">✓</span><span className="hr-stat-label">تلاش‌های نمره‌دار</span></div>
+                <strong>{resultAnalytics.scored.toLocaleString("fa-IR")}</strong>
+                <span className="hr-stat-caption">دارای نمره معتبر و بارم مثبت</span>
+              </article>
+              <article className="hr-stat-card">
+                <div className="hr-stat-top"><span className="hr-stat-icon neutral">٪</span><span className="hr-stat-label">میانگین درصد نمره</span></div>
+                <strong>{resultAnalytics.averagePercentage === null ? "در دسترس نیست" : `${new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 1 }).format(resultAnalytics.averagePercentage)}٪`}</strong>
+                <span className="hr-stat-caption">میانگین نسبت نمره به بارم هر تلاش</span>
+              </article>
+              <article className="hr-stat-card">
+                <div className="hr-stat-top"><span className="hr-stat-icon red">◷</span><span className="hr-stat-label">در انتظار تصمیم HR</span></div>
+                <strong>{resultAnalytics.pendingDecision.toLocaleString("fa-IR")}</strong>
+                <span className="hr-stat-caption">آماده بررسی و ثبت تصمیم</span>
+              </article>
+            </div>
+            <div className="exam-attempt-toolbar" aria-label="توزیع تصمیم‌های منابع انسانی">
+              <span className="exam-count-chip">پذیرفته‌شده: {resultAnalytics.accepted.toLocaleString("fa-IR")}</span>
+              <span className="exam-count-chip">ردشده: {resultAnalytics.rejected.toLocaleString("fa-IR")}</span>
+              <span className="exam-count-chip">نیازمند بازبینی: {resultAnalytics.needsReview.toLocaleString("fa-IR")}</span>
+            </div>
+          </section>
+        )}
         {attemptsError && <div className="error">{attemptsError}</div>}
         {excelError && <div className="error">{excelError}</div>}
         {attemptsLoading ? <div className="exam-empty-state"><span className="hr-loading-dot" /><p className="muted">در حال دریافت تلاش‌ها...</p></div> :
