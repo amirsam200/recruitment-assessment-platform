@@ -79,14 +79,14 @@ def _evidence(snapshot: ExamSnapshot, picks: tuple[tuple[str, str], ...]) -> lis
     return rows
 
 
-def run_investigation(snapshot: ExamSnapshot, question: str, planner: Planner, max_steps: int = 8) -> Investigation:
+async def run_investigation(snapshot: ExamSnapshot, question: str, planner: Planner, max_steps: int = 8) -> Investigation:
     """max_steps caps tool calls (act steps); the loop also has a hard cap on planner turns."""
     kind = classify_goal(question)
     goal = Goal(kind, question)
     trace: list[Step] = []
     acts = 0
     for _ in range(max_steps * 3 + 4):
-        decision = planner.next_step(goal, trace)
+        decision = await planner.next_step(goal, trace)
         if isinstance(decision, Finish):
             trace.append(Step("finish", _safe(decision.answer_fa)))
             return Investigation(

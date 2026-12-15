@@ -56,7 +56,7 @@ class Finish:
 class Planner(Protocol):
     name: str
 
-    def next_step(self, goal: Goal, trace: list[Step]) -> Step | Finish: ...
+    async def next_step(self, goal: Goal, trace: list[Step]) -> Step | Finish: ...
 
 
 # --- goal classification (AC1) ---
@@ -130,7 +130,10 @@ class RuleBasedPlanner:
 
     name = "rules"
 
-    def next_step(self, goal: Goal, trace: list[Step]) -> Step | Finish:
+    async def next_step(self, goal: Goal, trace: list[Step]) -> Step | Finish:
+        return self.decide(goal, trace)
+
+    def decide(self, goal: Goal, trace: list[Step]) -> Step | Finish:
         if goal.kind is None:
             return Finish(UNSUPPORTED_FA, supported=False)
         if not any(s.kind == "plan" for s in trace):

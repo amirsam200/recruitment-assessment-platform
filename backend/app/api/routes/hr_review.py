@@ -304,7 +304,7 @@ async def agent_investigate(payload: AgentInvestigationRequest, user: HRUser = D
     if not exam:
         raise api_error("EXAM_NOT_FOUND", "Exam not found.", status.HTTP_404_NOT_FOUND)
     snapshot = await load_exam_snapshot(db, payload.exam_id)
-    return run_investigation(snapshot, payload.question, RuleBasedPlanner()).to_dict()
+    return (await run_investigation(snapshot, payload.question, RuleBasedPlanner())).to_dict()
 
 
 
