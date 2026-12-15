@@ -139,6 +139,8 @@ def test_payload_has_no_names_emails_uuids_or_metadata(provider):
 def test_failures_fall_back_to_rules(provider, reply, reason):
     _, script = provider
     script.append(reply)
+    if reason == "invalid_json":
+        script.append(reply)  # the one retry of the same turn is invalid too
     data = run(run_investigation(private_snapshot(), Q4, make_planner())).to_dict()
     baseline = run(run_investigation(private_snapshot(), Q4, RuleBasedPlanner())).to_dict()
     assert data["planner"] == "rules" and data["fallback_reason"] == reason and data["model"] is None
@@ -155,7 +157,7 @@ def test_unknown_pick_falls_back(provider):
 def test_budget_overrun_falls_back(provider, monkeypatch):
     monkeypatch.setattr(runner, "LLM_BUDGET_SECONDS", 0.05)
 
-    async def slow_chat(system, user, timeout=15):
+    async def slow_chat(system, user, timeout=15, **kwargs):
         await asyncio.sleep(1)
         return "{}"
 
@@ -175,7 +177,7 @@ def test_agent_uses_its_own_timeout_setting(provider, monkeypatch):
     monkeypatch.setattr(get_settings(), "AI_AGENT_TIMEOUT_SECONDS", 45.0)
     seen = []
 
-    async def fake_chat(system, user, timeout=15):
+    async def fake_chat(system, user, timeout=15, **kwargs):
         seen.append(timeout)
         return json.dumps(finish("پایان."))
 
@@ -188,7 +190,7 @@ def test_agent_uses_its_own_timeout_setting(provider, monkeypatch):
 def test_event_summary_keeps_default_timeout(provider, monkeypatch):
     seen = []
 
-    async def fake_chat(system, user, timeout=15):
+    async def fake_chat(system, user, timeout=15, **kwargs):
         seen.append(timeout)
         return "خلاصه‌ی آزمایشی."
 
@@ -245,6 +247,62 @@ def test_prompt_glossary_separates_review_from_decision():
     from app.services.agent.llm_planner import SYSTEM_PROMPT
     assert "NOT mean decision=\"NEEDS_REVIEW\"" in SYSTEM_PROMPT or 'NOT mean decision="NEEDS_REVIEW"' in SYSTEM_PROMPT
     assert "نیازمند بازبینی" in SYSTEM_PROMPT
+
+
+# invalid_json hardening: tolerant parser, json_object mode, one retry
+FINISH_JSON = json.dumps(finish("پایان."), ensure_ascii=False)
+
+
+@pytest.mark.parametrize("wrapped", [
+    "Here is my answer:\n" + FINISH_JSON + "\nHope this helps.",
+    "```json\n" + FINISH_JSON + "\n```",
+    "<think>I need {braces} and a plan.</think>\n" + FINISH_JSON,
+    FINISH_JSON + FINISH_JSON + "\n\nWait — must output single JSON only." + FINISH_JSON,
+])
+def test_parser_takes_first_json_object(provider, wrapped):
+    calls, script = provider
+    script.append(wrapped)
+    data = run(run_investigation(private_snapshot(), Q4, make_planner())).to_dict()
+    assert data["planner"] == "llm" and data["fallback_reason"] is None
+    assert data["answer_fa"] == "پایان." and len(calls) == 1
+
+
+def test_braces_inside_strings_do_not_break_parser():
+    from app.services.agent.llm_planner import first_json_object
+    text = 'x {"action":"finish","answer_fa":"a } b { \\" c","picks":[]} y'
+    assert json.loads(first_json_object(text))["answer_fa"] == 'a } b { " c'
+
+
+def test_invalid_json_retries_once_with_nudge(provider):
+    calls, script = provider
+    script += ["not json at all", finish("پایان.")]
+    data = run(run_investigation(private_snapshot(), Q4, make_planner())).to_dict()
+    assert data["planner"] == "llm" and data["fallback_reason"] is None
+    assert len(calls) == 2
+    assert [m["role"] for m in calls[0]["messages"]] == ["system", "user"]
+    assert calls[1]["messages"][-1] == {"role": "user", "content": "Reply with the JSON object only."}
+    assert calls[1]["messages"][1] == calls[0]["messages"][1]  # same turn
+
+
+def test_agent_sends_json_object_mode(provider):
+    calls, _ = provider
+    run(run_investigation(private_snapshot(), Q4, make_planner()))
+    assert calls[0]["response_format"] == {"type": "json_object"}
+
+
+def test_rejected_response_format_is_retried_once_without_it(provider):
+    calls, script = provider
+    script += [400, finish("پایان.")]
+    data = run(run_investigation(private_snapshot(), Q4, make_planner())).to_dict()
+    assert data["planner"] == "llm" and data["fallback_reason"] is None
+    assert "response_format" in calls[0] and "response_format" not in calls[1]
+
+
+def test_event_summary_does_not_send_response_format(provider):
+    calls, _ = provider
+    data = [{"type": "TabHidden", "started_at": "2026-12-06 12:30:00", "duration_ms": None}]
+    run(ai.summarize_events_with_optional_provider(data))
+    assert calls and all("response_format" not in c for c in calls)
 
 
 # AC5

@@ -177,12 +177,43 @@ def model_view(goal: Goal, trace: list[Step], tool_calls: int) -> dict[str, Any]
     }
 
 
+_THINK = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
+JSON_ONLY_NUDGE = "Reply with the JSON object only."
+
+
+def first_json_object(text: str) -> str | None:
+    """The first balanced {...} in text (braces inside JSON strings ignored), or None."""
+    start = text.find("{")
+    while start != -1:
+        depth, in_string, escaped = 0, False, False
+        for i in range(start, len(text)):
+            ch = text[i]
+            if in_string:
+                if escaped:
+                    escaped = False
+                elif ch == "\\":
+                    escaped = True
+                elif ch == '"':
+                    in_string = False
+            elif ch == '"':
+                in_string = True
+            elif ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    return text[start:i + 1]
+        start = text.find("{", start + 1)
+    return None
+
+
 def _parse(text: str) -> dict[str, Any]:
-    body = text.strip()
-    if body.startswith("```"):
-        body = re.sub(r"^```[a-zA-Z]*\s*|\s*```$", "", body)
+    """Tolerates <think> blocks, code fences and prose around the first JSON object."""
+    candidate = first_json_object(_THINK.sub("", text))
+    if candidate is None:
+        raise PlannerFallback("invalid_json")
     try:
-        reply = json.loads(body)
+        reply = json.loads(candidate)
     except json.JSONDecodeError:
         raise PlannerFallback("invalid_json")
     if not isinstance(reply, dict) or reply.get("action") not in ("call", "finish"):
@@ -283,8 +314,14 @@ class LLMPlanner:
     async def _ask(self, goal: Goal, trace: list[Step]) -> dict[str, Any]:
         tool_calls = sum(1 for s in trace if s.kind == "act")
         user = json.dumps(model_view(goal, trace, tool_calls), ensure_ascii=False)
+        timeout = ai.get_settings().AI_AGENT_TIMEOUT_SECONDS
         try:
-            return _parse(await ai._chat(SYSTEM_PROMPT, user, timeout=ai.get_settings().AI_AGENT_TIMEOUT_SECONDS))
+            try:
+                return _parse(await ai._chat(SYSTEM_PROMPT, user, timeout=timeout, json_mode=True))
+            except PlannerFallback:
+                # One retry of the same turn before falling back to the rules.
+                return _parse(await ai._chat(SYSTEM_PROMPT, user, timeout=timeout, json_mode=True,
+                                             extra_user=JSON_ONLY_NUDGE))
         except PlannerFallback:
             raise
         except httpx.TimeoutException:
