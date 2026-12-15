@@ -315,12 +315,13 @@ class LLMPlanner:
         tool_calls = sum(1 for s in trace if s.kind == "act")
         user = json.dumps(model_view(goal, trace, tool_calls), ensure_ascii=False)
         timeout = ai.get_settings().AI_AGENT_TIMEOUT_SECONDS
+        json_mode = ai.get_settings().AI_AGENT_JSON_MODE
         try:
             try:
-                return _parse(await ai._chat(SYSTEM_PROMPT, user, timeout=timeout, json_mode=True))
+                return _parse(await ai._chat(SYSTEM_PROMPT, user, timeout=timeout, json_mode=json_mode))
             except PlannerFallback:
                 # One retry of the same turn before falling back to the rules.
-                return _parse(await ai._chat(SYSTEM_PROMPT, user, timeout=timeout, json_mode=True,
+                return _parse(await ai._chat(SYSTEM_PROMPT, user, timeout=timeout, json_mode=json_mode,
                                              extra_user=JSON_ONLY_NUDGE))
         except PlannerFallback:
             raise
@@ -360,7 +361,7 @@ class LLMPlanner:
             raise PlannerFallback("bad_args")
         if ai_has_verdict(answer):
             raise PlannerFallback("verdict_text")
-        if invented_numbers(answer, results):
+        if invented_numbers(answer, results, len(set(picks))):  # the pick count may be stated
             raise PlannerFallback("invented_number")
         ids = list(dict.fromkeys(from_ref[p] for p in picks))
         answer = self._named(persian_labels(answer.strip()), from_ref)

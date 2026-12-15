@@ -284,13 +284,22 @@ def test_invalid_json_retries_once_with_nudge(provider):
     assert calls[1]["messages"][1] == calls[0]["messages"][1]  # same turn
 
 
-def test_agent_sends_json_object_mode(provider):
+def test_json_mode_off_sends_no_response_format(provider, monkeypatch):
+    monkeypatch.setattr(get_settings(), "AI_AGENT_JSON_MODE", False)
+    calls, _ = provider
+    run(run_investigation(private_snapshot(), Q4, make_planner()))
+    assert calls and all("response_format" not in c for c in calls)
+
+
+def test_agent_sends_json_object_mode(provider, monkeypatch):
+    monkeypatch.setattr(get_settings(), "AI_AGENT_JSON_MODE", True)
     calls, _ = provider
     run(run_investigation(private_snapshot(), Q4, make_planner()))
     assert calls[0]["response_format"] == {"type": "json_object"}
 
 
-def test_rejected_response_format_is_retried_once_without_it(provider):
+def test_rejected_response_format_is_retried_once_without_it(provider, monkeypatch):
+    monkeypatch.setattr(get_settings(), "AI_AGENT_JSON_MODE", True)
     calls, script = provider
     script += [400, finish("پایان.")]
     data = run(run_investigation(private_snapshot(), Q4, make_planner())).to_dict()
@@ -303,6 +312,28 @@ def test_event_summary_does_not_send_response_format(provider):
     data = [{"type": "TabHidden", "started_at": "2026-12-06 12:30:00", "duration_ms": None}]
     run(ai.summarize_events_with_optional_provider(data))
     assert calls and all("response_format" not in c for c in calls)
+
+
+def _three_attempts():
+    # Tool numbers: 3 rows, scores 90/60/75, zero events and gaps; no "2" or "4" anywhere.
+    return snapshot(attempt(UUID_A, 90.0), attempt(UUID_B, 60.0),
+                    attempt("99999999-8888-4777-8666-555555555555", 75.0))
+
+
+def test_pick_count_is_an_allowed_number(provider):
+    _, script = provider
+    script += [call("filter_attempts", {}), finish("۲ تلاش برای بازبینی انتخاب شد.", ["A1", "A3", "A1"])]
+    data = run(run_investigation(_three_attempts(), Q4, make_planner())).to_dict()
+    assert data["planner"] == "llm" and data["fallback_reason"] is None
+    assert data["answer_fa"] == "۲ تلاش برای بازبینی انتخاب شد."
+    assert len(data["evidence"]) == 2
+
+
+def test_wrong_pick_count_is_still_invented(provider):
+    _, script = provider
+    script += [call("filter_attempts", {}), finish("۴ تلاش برای بازبینی انتخاب شد.", ["A1", "A3"])]
+    data = run(run_investigation(_three_attempts(), Q4, make_planner())).to_dict()
+    assert data["fallback_reason"] == "invented_number"
 
 
 # AC5

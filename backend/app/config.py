@@ -84,6 +84,8 @@ class Settings:
     AI_MODEL: str = os.getenv("AI_MODEL", "gpt-4.1-mini")
     # Per-call timeout for the investigator agent's LLM planner only (summary/report calls keep 15s).
     AI_AGENT_TIMEOUT_SECONDS: float = float(os.getenv("AI_AGENT_TIMEOUT_SECONDS", "45"))
+    # Send response_format=json_object on agent calls; off by default (slow on some providers).
+    AI_AGENT_JSON_MODE: bool = os.getenv("AI_AGENT_JSON_MODE", "false").strip().lower() in ("1", "true", "yes", "on")
 
 
 def validate_security_settings(settings: Settings) -> None:
