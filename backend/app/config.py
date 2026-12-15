@@ -82,6 +82,8 @@ class Settings:
     # Rules are deterministic and require no external provider. Set to "provider" to opt in to an LLM.
     AI_ENGINE: str = os.getenv("AI_ENGINE", "rules").strip().lower()
     AI_MODEL: str = os.getenv("AI_MODEL", "gpt-4.1-mini")
+    # Per-call timeout for the investigator agent's LLM planner only (summary/report calls keep 15s).
+    AI_AGENT_TIMEOUT_SECONDS: float = float(os.getenv("AI_AGENT_TIMEOUT_SECONDS", "45"))
 
 
 def validate_security_settings(settings: Settings) -> None:

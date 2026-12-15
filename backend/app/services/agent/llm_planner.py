@@ -240,7 +240,7 @@ class LLMPlanner:
         tool_calls = sum(1 for s in trace if s.kind == "act")
         user = json.dumps(model_view(goal, trace, tool_calls), ensure_ascii=False)
         try:
-            return _parse(await ai._chat(SYSTEM_PROMPT, user))
+            return _parse(await ai._chat(SYSTEM_PROMPT, user, timeout=ai.get_settings().AI_AGENT_TIMEOUT_SECONDS))
         except PlannerFallback:
             raise
         except httpx.TimeoutException:

@@ -15,7 +15,7 @@ from .snapshot import ExamSnapshot
 DISCLAIMER_FA = "این فهرست پیشنهاد بازبینی است، نه حکم. رخداد نشانه‌ی بازبینی است نه اثبات تقلب؛ تصمیم با HR است."
 STEP_LIMIT_FA = "بررسی به سقف قدم‌ها رسید و برای ایمنی متوقف شد؛ نتیجه‌ی ناتمام نمایش داده نمی‌شود."
 GUARD_FALLBACK_FA = "متن تولیدشده با قواعد ایمنی سازگار نبود و نمایش داده نمی‌شود."
-LLM_BUDGET_SECONDS = 60  # Spec 09: one model-planned investigation; over budget -> rules
+LLM_BUDGET_SECONDS = 150  # whole model-planned investigation; over budget -> rules
 
 logger = logging.getLogger("okala.agent")
 

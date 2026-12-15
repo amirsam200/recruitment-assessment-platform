@@ -67,7 +67,7 @@ def provider_configured() -> bool:
     return bool(settings.AI_BASE_URL and settings.AI_API_KEY)
 
 
-async def _chat(system: str, user: str) -> str:
+async def _chat(system: str, user: str, timeout: float = 15) -> str:
     """One OpenAI-compatible chat completion. Raises on any error."""
     settings = get_settings()
     headers = {"Authorization": f"Bearer {settings.AI_API_KEY}", "Content-Type": "application/json"}
@@ -76,7 +76,7 @@ async def _chat(system: str, user: str) -> str:
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
         "temperature": 0,
     }
-    async with httpx.AsyncClient(timeout=15, transport=_transport) as client:
+    async with httpx.AsyncClient(timeout=timeout, transport=_transport) as client:
         response = await client.post(settings.AI_BASE_URL.rstrip("/") + "/chat/completions", headers=headers, json=payload)
         response.raise_for_status()
         text = response.json()["choices"][0]["message"]["content"]

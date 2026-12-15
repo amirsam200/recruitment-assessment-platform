@@ -155,7 +155,7 @@ def test_unknown_pick_falls_back(provider):
 def test_budget_overrun_falls_back(provider, monkeypatch):
     monkeypatch.setattr(runner, "LLM_BUDGET_SECONDS", 0.05)
 
-    async def slow_chat(system, user):
+    async def slow_chat(system, user, timeout=15):
         await asyncio.sleep(1)
         return "{}"
 
@@ -169,6 +169,33 @@ def test_unsupported_question_makes_no_model_call(provider):
     data = run(run_investigation(private_snapshot(), "هوا امروز چطور است؟", make_planner())).to_dict()
     assert calls == []
     assert data["supported"] is False and data["planner"] == "rules" and data["fallback_reason"] is None
+
+
+def test_agent_uses_its_own_timeout_setting(provider, monkeypatch):
+    monkeypatch.setattr(get_settings(), "AI_AGENT_TIMEOUT_SECONDS", 45.0)
+    seen = []
+
+    async def fake_chat(system, user, timeout=15):
+        seen.append(timeout)
+        return json.dumps(finish("پایان."))
+
+    monkeypatch.setattr(ai, "_chat", fake_chat)
+    run(run_investigation(private_snapshot(), Q4, make_planner()))
+    assert seen == [45.0]
+    assert runner.LLM_BUDGET_SECONDS == 150
+
+
+def test_event_summary_keeps_default_timeout(provider, monkeypatch):
+    seen = []
+
+    async def fake_chat(system, user, timeout=15):
+        seen.append(timeout)
+        return "خلاصه‌ی آزمایشی."
+
+    monkeypatch.setattr(ai, "_chat", fake_chat)
+    data = [{"type": "TabHidden", "started_at": "2026-12-06 12:30:00", "duration_ms": None}]
+    run(ai.summarize_events_with_optional_provider(data))
+    assert seen == [15]
 
 
 # AC5
