@@ -131,6 +131,7 @@ export default function InvestigatorAgent({ examId }: { examId: string }) {
         </div>
       </div>
 
+      <p className="agent-privacy-warning" role="note">برای حفظ حریم خصوصی، نام، ایمیل، شماره تماس یا شناسه داوطلب را در متن پرسش وارد نکنید. سامانه نام داوطلبان شناخته‌شده، ایمیل، شماره و شناسه‌های رایج را پیش از ارسال به مدل پالایش می‌کند؛ این پالایش تضمین شناسایی همه اطلاعات شخصی نیست.</p>
       <form className="hr-report-query-form" onSubmit={submit}>
         <input maxLength={500} value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="مثلاً کدام تلاش‌ها نیاز به بازبینی دارند؟" aria-label="سؤال تحقیقی" disabled={running} />
         <button className="btn primary" type="submit" disabled={!examId || !question.trim() || running}>{running ? "در حال بررسی..." : "شروع بررسی"}</button>
