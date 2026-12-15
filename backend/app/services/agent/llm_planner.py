@@ -20,7 +20,7 @@ from .. import ai
 from ..excel_export import EVENT_NAMES, STATUS_LABELS
 from .planner import Finish, Goal, PlannerFallback, RuleBasedPlanner, Step
 from .snapshot import ExamSnapshot
-from .tools import NO_DECISION, ToolResult
+from .tools import EVENT_LABELS_FA, NO_DECISION, ToolResult
 
 MAX_ROWS_TO_MODEL = 50
 MAX_STEPS = 8
@@ -52,7 +52,35 @@ Rules:
 - picks must be refs that appeared in tool results.
 - Never state or imply cheating or fraud; events are only reasons for human review. The HR decision is HR's.
 - Never invent numbers: every number in answer_fa must come from the tool results you were given.
-- Write why_fa and answer_fa in Persian."""
+- Write why_fa and answer_fa in Persian. Write attempt statuses and event names with their Persian labels,
+  never the English tool values (e.g. "تحویل‌شده" not "Submitted", "قطع دوربین" not "CameraStopped").
+
+Glossary:
+- "needs review" / "نیازمند بازبینی" / "بازبینی" / "مشکوک" in the question means attempts worth a human look:
+  many events, incomplete recording, or a high score together with recording problems or events.
+  It does NOT mean decision="NEEDS_REVIEW".
+- Use the decision filter only when the question explicitly mentions the HR decision (e.g. "تصمیم", "بدون تصمیم")."""
+
+# Same Persian status labels as the agent UI (InvestigatorAgent.tsx statusLabels).
+STATUS_LABELS_FA = {
+    "Submitted": "تحویل‌شده",
+    "Timed Out": "پایان زمان",
+    "Interrupted": "قطع‌شده",
+    "In Progress": "در حال انجام",
+    "Not Started": "شروع‌نشده",
+    "Cancelled": "لغوشده",
+}
+_EN_LABELS = {**STATUS_LABELS_FA, **EVENT_LABELS_FA}
+_EN_LABEL = re.compile(
+    r"(?<![A-Za-z])(" + "|".join(re.escape(k) for k in sorted(_EN_LABELS, key=len, reverse=True)) + r")(?![A-Za-z])",
+    re.IGNORECASE,
+)
+_EN_LABEL_KEYS = {k.lower(): v for k, v in _EN_LABELS.items()}
+
+
+def persian_labels(text: str) -> str:
+    """Replace English status/event tool values with the Persian labels the UI shows."""
+    return _EN_LABEL.sub(lambda m: _EN_LABEL_KEYS[m.group(1).lower()], text)
 
 _REF = re.compile(r"(?<![A-Za-z0-9_])A\d+(?![0-9])")
 _NUMBER = re.compile(r"[0-9۰-۹٠-٩]+(?:[.٫][0-9۰-۹٠-٩]+)?")
@@ -284,7 +312,7 @@ class LLMPlanner:
             kwargs = validate_call(tool, reply.get("args"), from_ref)
             if invented_numbers(why, results, reply.get("args")):  # its own args may be cited
                 raise PlannerFallback("invented_number")
-            why = self._named(why.strip(), from_ref)
+            why = self._named(persian_labels(why.strip()), from_ref)
             return Step("act", why or f"اجرای ابزار {tool}", tool=tool, args=kwargs)
 
         answer = reply.get("answer_fa")
@@ -298,7 +326,8 @@ class LLMPlanner:
         if invented_numbers(answer, results):
             raise PlannerFallback("invented_number")
         ids = list(dict.fromkeys(from_ref[p] for p in picks))
-        return Finish(self._named(answer.strip(), from_ref), tuple((i, LLM_PICK_REASON_FA) for i in ids))
+        answer = self._named(persian_labels(answer.strip()), from_ref)
+        return Finish(answer, tuple((i, LLM_PICK_REASON_FA) for i in ids))
 
 
 def ai_has_verdict(text: str) -> bool:

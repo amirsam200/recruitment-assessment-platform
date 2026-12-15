@@ -225,6 +225,28 @@ def test_unknown_ref_in_answer_falls_back(provider):
     assert data["fallback_reason"] == "bad_args" and "A9" not in data["answer_fa"]
 
 
+def test_english_status_and_event_labels_become_persian(provider):
+    _, script = provider
+    script += [
+        call("filter_attempts", {"statuses": ["Submitted"]}, "تلاش‌های Submitted"),
+        finish("A1 وضعیت Submitted دارد و CameraStopped و Timed Out در فهرست نیست؛ TabHidden هم ندارد.", ["A1"]),
+    ]
+    data = run(run_investigation(private_snapshot(), Q1, make_planner())).to_dict()
+    assert data["planner"] == "llm"
+    answer = data["answer_fa"]
+    for english in ("Submitted", "CameraStopped", "Timed Out", "TabHidden"):
+        assert english not in answer
+    assert "تحویل‌شده" in answer and "قطع دوربین" in answer and "پایان زمان" in answer and "خروج از تب آزمون" in answer
+    act = [s for s in data["steps"] if s["kind"] == "act"][0]
+    assert act["text_fa"] == "تلاش‌های تحویل‌شده" and act["args"] == {"statuses": ["Submitted"]}
+
+
+def test_prompt_glossary_separates_review_from_decision():
+    from app.services.agent.llm_planner import SYSTEM_PROMPT
+    assert "NOT mean decision=\"NEEDS_REVIEW\"" in SYSTEM_PROMPT or 'NOT mean decision="NEEDS_REVIEW"' in SYSTEM_PROMPT
+    assert "نیازمند بازبینی" in SYSTEM_PROMPT
+
+
 # AC5
 @pytest.mark.parametrize("answer,reason", [
     ("این داوطلب متقلب است.", "verdict_text"),
