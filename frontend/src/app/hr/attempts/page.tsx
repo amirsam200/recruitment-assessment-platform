@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, ApiError } from "@/lib/api-client";
 import type { AttemptListItemOut, AttemptStatus, HRDecisionValue } from "@/types/api";
@@ -44,6 +44,7 @@ function formatNumber(value: string | number | null): string {
 
 export default function HRAttemptsPage() {
   const router = useRouter();
+  const loadSequence = useRef(0);
   const [pendingQueue, setPendingQueue] = useState(false);
   const [attempts, setAttempts] = useState<AttemptListItemOut[]>([]);
   const [exams, setExams] = useState<Exam[]>([]);
@@ -57,6 +58,7 @@ export default function HRAttemptsPage() {
   const [decisionFilter, setDecisionFilter] = useState<HRDecisionValue | "UNSET" | "">("");
 
   const load = useCallback(async (isRefresh = false) => {
+    const requestId = ++loadSequence.current;
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
     setError("");
@@ -66,17 +68,21 @@ export default function HRAttemptsPage() {
         api.getHRAttempts(),
         api.getExams(),
       ]);
+      if (requestId !== loadSequence.current) return;
       setAttempts(attemptRows);
       setExams(examRows);
     } catch (err) {
+      if (requestId !== loadSequence.current) return;
       if (err instanceof ApiError && err.status === 401) {
         router.replace("/login");
         return;
       }
       setError(err instanceof Error ? err.message : "دریافت تلاش‌های داوطلبان ناموفق بود.");
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (requestId === loadSequence.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, [router]);
 
@@ -160,7 +166,13 @@ export default function HRAttemptsPage() {
             <strong>صف تصمیم‌های باز</strong>
             <p>فقط تلاش‌های نهایی‌شده بدون تصمیم HR نمایش داده می‌شوند. تلاش‌های شروع‌نشده و در حال انجام در این صف نیستند.</p>
           </div>
-          <button className="btn secondary" type="button" onClick={() => router.replace("/hr/attempts")}>نمایش همه تلاش‌ها</button>
+          <button className="btn secondary" type="button" onClick={() => {
+            setPendingQueue(false);
+            setDecisionFilter("");
+            setExamFilter("");
+            setStatusFilter("");
+            router.replace("/hr/attempts");
+          }}>نمایش همه تلاش‌ها</button>
         </section>
       )}
 
