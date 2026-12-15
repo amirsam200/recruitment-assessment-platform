@@ -1,4 +1,4 @@
-from dataclasses import fields
+from dataclasses import fields, replace
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from uuid import uuid4
@@ -84,3 +84,21 @@ def test_score_stats_and_intersect_and_timeline():
     assert [r["type"] for r in timeline.rows] == ["CameraStopped", "RecordingGap"]
     assert set(timeline.rows[0]) == {"type", "label_fa", "time_tehran", "duration_ms"}
     assert timeline.rows[0]["time_tehran"] == "2026-12-13 09:30:00"  # UTC+03:30
+
+ 
+def test_timeline_uses_persian_labels_for_camera_presence_events():
+    snap = demo_snapshot()
+    attempt = snap.attempts[0]
+    started = datetime(2026, 12, 13, 6, 0, tzinfo=timezone.utc)
+    updated = replace(
+        attempt,
+        events=(
+            EventSnap("PersonNotDetected", started, 12000),
+            EventSnap("PersonDetected", started + timedelta(seconds=12), None),
+        ),
+    )
+    timeline = tools.attempt_timeline(ExamSnapshot(snap.exam_id, (updated,)), attempt.attempt_id)
+    assert [row["label_fa"] for row in timeline.rows] == [
+        "عدم تشخیص انسان در تصویر",
+        "تشخیص مجدد حضور انسان",
+    ]
