@@ -1,7 +1,7 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Response, status
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -283,6 +283,173 @@ async def agent_investigate(payload: AgentInvestigationRequest, user: HRUser = D
         raise api_error("EXAM_NOT_FOUND", "Exam not found.", status.HTTP_404_NOT_FOUND)
     snapshot = await load_exam_snapshot(db, payload.exam_id)
     return run_investigation(snapshot, payload.question, RuleBasedPlanner()).to_dict()
+
+
+
+
+@router.get("/dashboard/analytics")
+async def dashboard_analytics(user: HRUser = Depends(get_current_hr), db: AsyncSession = Depends(get_db)):
+    """Return organization-scoped, pre-aggregated metrics for the HR overview."""
+    await expire_due_attempts(db, organization_id=user.organization_id, apply=True)
+
+    completed_statuses = {
+        AttemptStatus.SUBMITTED,
+        AttemptStatus.TIMED_OUT,
+        AttemptStatus.INTERRUPTED,
+    }
+    all_statuses = list(AttemptStatus)
+    score_is_valid = and_(Attempt.score.is_not(None), Attempt.max_score > 0)
+    score_percentage = case(
+        (score_is_valid, Attempt.score * 100 / func.nullif(Attempt.max_score, 0)),
+        else_=None,
+    )
+
+    exam_result = await db.execute(
+        select(
+            Exam.id,
+            Exam.title,
+            Exam.status,
+            func.count(Candidate.id).label("candidate_count"),
+        )
+        .outerjoin(Candidate, Candidate.exam_id == Exam.id)
+        .where(Exam.organization_id == user.organization_id)
+        .group_by(Exam.id)
+        .order_by(Exam.created_at.desc())
+    )
+    exam_rows = exam_result.all()
+
+    attempt_result = await db.execute(
+        select(
+            Attempt.exam_id,
+            Attempt.status,
+            func.count(Attempt.id).label("attempt_count"),
+            func.count(case((score_is_valid, 1))).label("scored_count"),
+            func.avg(score_percentage).label("average_score_percentage"),
+        )
+        .join(Exam, Exam.id == Attempt.exam_id)
+        .where(Exam.organization_id == user.organization_id)
+        .group_by(Attempt.exam_id, Attempt.status)
+    )
+    attempt_rows = attempt_result.all()
+
+    decision_result = await db.execute(
+        select(
+            Attempt.exam_id,
+            HRDecision.decision,
+            func.count(HRDecision.id).label("decision_count"),
+        )
+        .join(HRDecision, HRDecision.attempt_id == Attempt.id)
+        .join(Exam, Exam.id == Attempt.exam_id)
+        .where(Exam.organization_id == user.organization_id)
+        .group_by(Attempt.exam_id, HRDecision.decision)
+    )
+    decision_rows = decision_result.all()
+
+    pending_result = await db.execute(
+        select(
+            Attempt.exam_id,
+            func.count(Attempt.id).label("pending_count"),
+        )
+        .join(Exam, Exam.id == Attempt.exam_id)
+        .outerjoin(HRDecision, HRDecision.attempt_id == Attempt.id)
+        .where(
+            Exam.organization_id == user.organization_id,
+            Attempt.status.in_(list(completed_statuses)),
+            HRDecision.id.is_(None),
+        )
+        .group_by(Attempt.exam_id)
+    )
+    pending_rows = pending_result.all()
+
+    exams_by_id = {}
+    for row in exam_rows:
+        exams_by_id[row.id] = {
+            "exam_id": str(row.id),
+            "title": row.title,
+            "status": row.status.value,
+            "candidate_count": int(row.candidate_count or 0),
+            "attempt_count": 0,
+            "completed_attempts": 0,
+            "scored_attempts": 0,
+            "average_score_percentage": None,
+            "completion_rate": 0.0,
+            "pending_decisions": 0,
+            "decisions": {"ACCEPT": 0, "REJECT": 0, "NEEDS_REVIEW": 0},
+            "status_counts": {item.value: 0 for item in all_statuses},
+            "_weighted_score_total": 0.0,
+        }
+
+    for row in attempt_rows:
+        item = exams_by_id.get(row.exam_id)
+        if item is None:
+            continue
+        count = int(row.attempt_count or 0)
+        scored = int(row.scored_count or 0)
+        item["attempt_count"] += count
+        item["status_counts"][row.status.value] = count
+        if row.status in completed_statuses:
+            item["completed_attempts"] += count
+        if scored and row.average_score_percentage is not None:
+            item["scored_attempts"] += scored
+            item["_weighted_score_total"] += float(row.average_score_percentage) * scored
+
+    for row in decision_rows:
+        item = exams_by_id.get(row.exam_id)
+        if item is not None:
+            item["decisions"][row.decision.value] = int(row.decision_count or 0)
+
+    for row in pending_rows:
+        item = exams_by_id.get(row.exam_id)
+        if item is not None:
+            item["pending_decisions"] = int(row.pending_count or 0)
+
+    status_totals = {item.value: 0 for item in all_statuses}
+    totals = {
+        "total_exams": len(exams_by_id),
+        "active_exams": 0,
+        "total_candidates": 0,
+        "total_attempts": 0,
+        "completed_attempts": 0,
+        "scored_attempts": 0,
+        "pending_decisions": 0,
+        "decisions": {"ACCEPT": 0, "REJECT": 0, "NEEDS_REVIEW": 0},
+        "status_counts": status_totals,
+        "_weighted_score_total": 0.0,
+    }
+
+    exam_items = []
+    for item in exams_by_id.values():
+        item["completion_rate"] = round(
+            item["completed_attempts"] / item["attempt_count"] * 100, 1
+        ) if item["attempt_count"] else 0.0
+        weighted_score_total = item.pop("_weighted_score_total")
+        if item["scored_attempts"]:
+            item["average_score_percentage"] = round(
+                weighted_score_total / item["scored_attempts"], 1
+            )
+        else:
+            item["average_score_percentage"] = None
+        totals["_weighted_score_total"] += weighted_score_total
+        totals["active_exams"] += item["status"] == ExamStatus.PUBLISHED.value
+        totals["total_candidates"] += item["candidate_count"]
+        totals["total_attempts"] += item["attempt_count"]
+        totals["completed_attempts"] += item["completed_attempts"]
+        totals["scored_attempts"] += item["scored_attempts"]
+        totals["pending_decisions"] += item["pending_decisions"]
+        for decision, count in item["decisions"].items():
+            totals["decisions"][decision] += count
+        for attempt_status, count in item["status_counts"].items():
+            totals["status_counts"][attempt_status] += count
+        exam_items.append(item)
+
+    totals["completion_rate"] = round(
+        totals["completed_attempts"] / totals["total_attempts"] * 100, 1
+    ) if totals["total_attempts"] else 0.0
+    totals["average_score_percentage"] = round(
+        totals.pop("_weighted_score_total") / totals["scored_attempts"], 1
+    ) if totals["scored_attempts"] else None
+
+    return {"summary": totals, "exams": exam_items}
 
 
 @router.get("/dashboard/summary")

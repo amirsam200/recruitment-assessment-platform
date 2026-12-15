@@ -162,6 +162,41 @@ export interface HRDashboardSummary {
   pending_decisions: number;
 }
 
+
+export interface HRDashboardExamAnalytics {
+  exam_id: string;
+  title: string;
+  status: "CREATED" | "PUBLISHED" | "CANCELLED";
+  candidate_count: number;
+  attempt_count: number;
+  completed_attempts: number;
+  scored_attempts: number;
+  average_score_percentage: number | null;
+  completion_rate: number;
+  pending_decisions: number;
+  decisions: Record<"ACCEPT" | "REJECT" | "NEEDS_REVIEW", number>;
+  status_counts: Record<AttemptStatus, number>;
+}
+
+export interface HRDashboardAnalyticsSummary {
+  total_exams: number;
+  active_exams: number;
+  total_candidates: number;
+  total_attempts: number;
+  completed_attempts: number;
+  scored_attempts: number;
+  average_score_percentage: number | null;
+  completion_rate: number;
+  pending_decisions: number;
+  decisions: Record<"ACCEPT" | "REJECT" | "NEEDS_REVIEW", number>;
+  status_counts: Record<AttemptStatus, number>;
+}
+
+export interface HRDashboardAnalytics {
+  summary: HRDashboardAnalyticsSummary;
+  exams: HRDashboardExamAnalytics[];
+}
+
 export interface AIQueryOut {
   supported: boolean;
   intent: string | null;

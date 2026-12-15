@@ -197,3 +197,11 @@ After successful identity verification, the backend sets an HttpOnly candidate s
 - Unsupported questions return `supported=false`, no evidence and no fabricated metrics.
 - Candidate name is returned only to the authenticated owning HR user for display. It is not sent to a language model; no LLM planner is implemented in this version.
 - The UI must label the planner as rule-based and must not describe its prioritization as a cheating verdict or hiring recommendation.
+
+
+## HR executive dashboard analytics
+
+- `GET /api/v1/hr/dashboard/analytics` returns organization-scoped aggregate metrics for every exam, including candidate registrations, attempt counts by status, finalized-attempt completion rate, valid scored-attempt average percentage, HR decision counts, and finalized attempts awaiting an HR decision.
+- The endpoint finalizes due attempts before aggregation, matching the existing dashboard summary and HR attempt-list behavior.
+- Candidate totals represent exam registrations, not deduplicated people across multiple exams. Score averages include only attempts with a non-null score and a positive maximum score; the organization-wide average is weighted by scored-attempt count.
+- Completion includes `SUBMITTED`, `TIMED_OUT`, and `INTERRUPTED`. Pending HR decisions include only those finalized states with no current HR decision. These analytics are descriptive and do not produce hiring recommendations.

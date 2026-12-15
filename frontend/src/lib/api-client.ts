@@ -12,6 +12,7 @@ import type {
   RecordingStartResponse,
   RecordingType,
   HRDashboardSummary,
+  HRDashboardAnalytics,
   AISummaryOut,
   AIQueryOut,
   AgentInvestigationOut,
@@ -296,6 +297,9 @@ export const api = {
 
   getDashboardSummary: () =>
     request<HRDashboardSummary>("/hr/dashboard/summary"),
+
+  getDashboardAnalytics: () =>
+    request<HRDashboardAnalytics>("/hr/dashboard/analytics"),
 
   getExam: (examId: string) =>
     request<ExamDetail>(`/exams/${encodeURIComponent(examId)}`),
