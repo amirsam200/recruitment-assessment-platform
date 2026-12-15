@@ -157,7 +157,18 @@ async def set_decision(
     user: HRUser = Depends(get_current_hr),
     db: AsyncSession = Depends(get_db),
 ):
-    attempt = await get_owned_attempt(db, attempt_id, user)
+    # Serialize first-time decisions for this attempt. Without a row lock, two HR
+    # users can both observe no decision and race to insert the unique attempt_id.
+    result = await db.execute(
+        select(Attempt)
+        .join(Exam, Exam.id == Attempt.exam_id)
+        .where(Attempt.id == attempt_id, Exam.organization_id == user.organization_id)
+        .options(selectinload(Attempt.decision))
+        .with_for_update(of=Attempt)
+    )
+    attempt = result.scalar_one_or_none()
+    if not attempt:
+        raise api_error("ATTEMPT_NOT_FOUND", "Attempt not found.", status.HTTP_404_NOT_FOUND)
     await expire_if_needed(db, attempt)
     if attempt.status not in {AttemptStatus.SUBMITTED, AttemptStatus.TIMED_OUT, AttemptStatus.INTERRUPTED}:
         raise api_error("DECISION_NOT_ALLOWED", "HR decision is only allowed after submission, timeout, or interruption.")
