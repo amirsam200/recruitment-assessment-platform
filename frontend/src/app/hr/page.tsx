@@ -184,7 +184,7 @@ export default function HRDashboardPage() {
           <div className="hr-exec-kpi-head"><span className="hr-exec-kpi-icon amber">◷</span><span>در انتظار تصمیم HR</span></div>
           <strong>{loading ? "…" : formatNumber(summary?.pending_decisions ?? 0)}</strong>
           <small>تلاش‌های نهایی‌شده بدون تصمیم ثبت‌شده</small>
-          <button type="button" onClick={() => router.push("/hr/attempts")}>مشاهده همه تلاش‌ها <span aria-hidden="true">←</span></button>
+          <button type="button" onClick={() => router.push("/hr/attempts?queue=pending-decisions")}>مشاهده صف تصمیم‌ها <span aria-hidden="true">←</span></button>
         </article>
       </section>
 
@@ -301,7 +301,7 @@ export default function HRDashboardPage() {
                     </td>
                     <td>{formatPercent(exam.average_score_percentage)}</td>
                     <td><span className={exam.pending_decisions ? "hr-exec-pending-count" : "hr-exec-zero-count"}>{formatNumber(exam.pending_decisions)}</span></td>
-                    <td><button className="hr-exec-row-action" type="button" onClick={() => router.push(`/hr/exams/${exam.exam_id}`)}>مشاهده <span aria-hidden="true">←</span></button></td>
+                    <td><button className="hr-exec-row-action" type="button" onClick={() => router.push(`/hr/attempts?queue=pending-decisions&examId=${encodeURIComponent(exam.exam_id)}`)}>مشاهده <span aria-hidden="true">←</span></button></td>
                   </tr>
                 ))}
               </tbody>
@@ -321,9 +321,9 @@ export default function HRDashboardPage() {
           ) : (
             <div className="hr-exec-priority-list">
               {priorityExams.map(exam => (
-                <button key={exam.exam_id} type="button" onClick={() => router.push(`/hr/exams/${exam.exam_id}`)}>
+                <button key={exam.exam_id} type="button" onClick={() => router.push(`/hr/attempts?queue=pending-decisions&examId=${encodeURIComponent(exam.exam_id)}`)}>
                   <span className="hr-exec-priority-icon">◷</span>
-                  <span className="hr-exec-priority-info"><strong>{exam.title}</strong><small>{formatNumber(exam.pending_decisions)} تلاش منتظر تصمیم</small></span>
+                  <span className="hr-exec-priority-info"><strong>{exam.title}</strong><small>{formatNumber(exam.pending_decisions)} تلاش منتظر تصمیم · مشاهده صف</small></span>
                   <span className="hr-exec-priority-arrow" aria-hidden="true">←</span>
                 </button>
               ))}

@@ -44,6 +44,7 @@ function formatNumber(value: string | number | null): string {
 
 export default function HRAttemptsPage() {
   const router = useRouter();
+  const [pendingQueue, setPendingQueue] = useState(false);
   const [attempts, setAttempts] = useState<AttemptListItemOut[]>([]);
   const [exams, setExams] = useState<Exam[]>([]);
   const [loading, setLoading] = useState(true);
@@ -83,6 +84,17 @@ export default function HRAttemptsPage() {
     void load();
   }, [load]);
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const isPendingQueue = params.get("queue") === "pending-decisions";
+    setPendingQueue(isPendingQueue);
+    if (isPendingQueue) {
+      setDecisionFilter("UNSET");
+      setExamFilter(params.get("examId") ?? "");
+      setStatusFilter("");
+    }
+  }, []);
+
   const examTitles = useMemo(
     () => new Map(exams.map(exam => [exam.id, exam.title])),
     [exams]
@@ -93,6 +105,7 @@ export default function HRAttemptsPage() {
     return attempts.filter(({ attempt, candidate, decision }) => {
       if (examFilter && attempt.exam_id !== examFilter) return false;
       if (statusFilter && attempt.status !== statusFilter) return false;
+      if (pendingQueue && (!["SUBMITTED", "TIMED_OUT", "INTERRUPTED"].includes(attempt.status) || decision !== null)) return false;
       if (recordingFilter === "COMPLETE" && attempt.recording_status !== "COMPLETE") return false;
       if (recordingFilter === "INCOMPLETE" && attempt.recording_status === "COMPLETE") return false;
       if (decisionFilter === "UNSET" && decision !== null) return false;
@@ -108,7 +121,7 @@ export default function HRAttemptsPage() {
       ].join(" ").toLocaleLowerCase();
       return haystack.includes(term);
     });
-  }, [attempts, decisionFilter, examFilter, examTitles, recordingFilter, search, statusFilter]);
+  }, [attempts, decisionFilter, examFilter, examTitles, pendingQueue, recordingFilter, search, statusFilter]);
 
   return (
     <main className="hr-attempts-page stack">
@@ -141,6 +154,16 @@ export default function HRAttemptsPage() {
         </article>
       </section>
 
+      {pendingQueue && (
+        <section className="hr-exec-error" role="status">
+          <div>
+            <strong>صف تصمیم‌های باز</strong>
+            <p>فقط تلاش‌های نهایی‌شده بدون تصمیم HR نمایش داده می‌شوند. تلاش‌های شروع‌نشده و در حال انجام در این صف نیستند.</p>
+          </div>
+          <button className="btn secondary" type="button" onClick={() => router.replace("/hr/attempts")}>نمایش همه تلاش‌ها</button>
+        </section>
+      )}
+
       <section className="card stack hr-attempts-filter-card">
         <div className="candidate-section-heading">
           <div><span className="eyebrow">جست‌وجو و پالایش</span><h2>فیلتر تلاش‌ها</h2></div>
@@ -167,7 +190,7 @@ export default function HRAttemptsPage() {
           </label>
           <label className="candidate-entry-field">
             <span>تصمیم منابع انسانی</span>
-            <select value={decisionFilter} onChange={event => setDecisionFilter(event.target.value as HRDecisionValue | "UNSET" | "")}>
+            <select value={decisionFilter} disabled={pendingQueue} onChange={event => setDecisionFilter(event.target.value as HRDecisionValue | "UNSET" | "")}>
               <option value="">همه تصمیم‌ها</option>
               <option value="UNSET">ثبت‌نشده</option>
               <option value="ACCEPT">پذیرفته‌شده</option>
@@ -190,7 +213,7 @@ export default function HRAttemptsPage() {
             setExamFilter("");
             setStatusFilter("");
             setRecordingFilter("");
-            setDecisionFilter("");
+            setDecisionFilter(pendingQueue ? "UNSET" : "");
           }}>پاک‌کردن فیلترها</button>
         )}
       </section>
