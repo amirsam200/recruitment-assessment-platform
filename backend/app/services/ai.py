@@ -295,12 +295,27 @@ async def _compute(db: AsyncSession, exam_id: UUID, intent: str) -> dict[str, An
     }
 
 
+def report_answer_is_safe(text: str, result: dict[str, Any]) -> bool:
+    """Reject model phrasing that adds numeric claims or hiring verdicts not in the computed result."""
+    lowered = text.lower()
+    if any(term in lowered for term in VERDICT_TERMS):
+        return False
+    digit_translation = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+    normalized_text = text.translate(digit_translation)
+    normalized_result = json.dumps(result, ensure_ascii=False).translate(digit_translation)
+    allowed_numbers = set(re.findall(r"\d+(?:[.,]\d+)?", normalized_result))
+    output_numbers = re.findall(r"\d+(?:[.,]\d+)?", normalized_text)
+    return all(number in allowed_numbers for number in output_numbers)
+
+
 async def answer_report(intent: str, result: dict[str, Any]) -> tuple[str, str]:
-    """(answer, answer_source). The model only phrases; on any problem the template answers."""
+    """(answer, answer_source). Unsafe/error model output uses the deterministic template."""
     if getattr(get_settings(), "AI_ENGINE", "rules") == "provider" and provider_configured():
         user = f"نوع گزارش: {intent}\nنتیجه (JSON):\n" + json.dumps(result, ensure_ascii=False)
         try:
-            return await _chat(REPORT_SYSTEM_PROMPT, user), "model"
+            answer = await _chat(REPORT_SYSTEM_PROMPT, user)
+            if report_answer_is_safe(answer, result):
+                return answer, "model"
         except Exception:
             pass
     return template_answer(intent, result), "template"

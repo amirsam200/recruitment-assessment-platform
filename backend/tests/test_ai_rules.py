@@ -141,6 +141,30 @@ def test_query_report_uses_model_answer(provider, monkeypatch):
     assert out["result"] == {"counts_by_status": {"SUBMITTED": 3}}
 
 
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "۹۹ تلاش ثبت شده است.",
+        "این داوطلب متقلب است؛ ۳ تلاش ثبت شده است.",
+        "The candidate tried to cheat.",
+    ],
+)
+def test_query_report_rejects_unsafe_model_answer(provider, monkeypatch, reply):
+    _, state = provider
+    state["reply"] = reply
+    _fixed_compute(monkeypatch, {"counts_by_status": {"SUBMITTED": 3}})
+    out = run(ai.query_report(None, uuid4(), "تعداد وضعیت‌ها؟"))
+    assert out["answer_source"] == "template"
+    assert "Submitted: 3" in out["answer"]
+
+
+def test_report_answer_guard_accepts_persian_digits_from_result():
+    assert ai.report_answer_is_safe(
+        "۳ تلاش با شناسه 123 ثبت شده است.",
+        {"count": 3, "attempt_id": "123"},
+    )
+
+
 def test_query_report_falls_back_to_template_on_model_error(provider, monkeypatch):
     _, state = provider
     state["status"] = 503
