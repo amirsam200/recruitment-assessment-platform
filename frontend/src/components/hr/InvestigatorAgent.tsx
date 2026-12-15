@@ -24,6 +24,12 @@ const stepLabels: Record<AgentStepKind, string> = {
   finish: "نتیجه",
 };
 
+const decisionLabels: Record<string, string> = {
+  ACCEPT: "پذیرفته‌شده",
+  REJECT: "ردشده",
+  NEEDS_REVIEW: "نیازمند بازبینی",
+};
+
 const statusLabels: Record<string, string> = {
   Submitted: "تحویل‌شده",
   "Timed Out": "پایان زمان",
@@ -163,7 +169,7 @@ export default function InvestigatorAgent({ examId }: { examId: string }) {
               <table className="agent-evidence">
                 <caption className="sr-only">شواهد تلاش‌های پیشنهادی برای بازبینی</caption>
                 <thead>
-                  <tr><th>داوطلب</th><th>نمره</th><th>وضعیت</th><th>ضبط</th><th>رخداد</th><th>دلیل انتخاب</th><th></th></tr>
+                  <tr><th>داوطلب</th><th>نمره</th><th>وضعیت تلاش</th><th>تصمیم HR</th><th>ضبط</th><th>رخداد</th><th>دلیل انتخاب</th><th></th></tr>
                 </thead>
                 <tbody>
                   {result.evidence.map((row) => (
@@ -171,6 +177,7 @@ export default function InvestigatorAgent({ examId }: { examId: string }) {
                       <td>{row.candidate_name}<code dir="ltr">{row.attempt_id.slice(0, 8)}</code></td>
                       <td>{row.score_pct === null ? "—" : `${row.score_pct.toLocaleString("fa-IR")}٪`}</td>
                       <td>{statusLabels[row.status] ?? row.status}</td>
+                      <td>{row.decision ? decisionLabels[row.decision] ?? row.decision : "ثبت‌نشده"}</td>
                       <td>{row.recording}</td>
                       <td>{row.event_count.toLocaleString("fa-IR")}</td>
                       <td>{row.reason_fa}</td>

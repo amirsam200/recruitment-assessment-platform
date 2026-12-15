@@ -27,7 +27,7 @@ HR یک **سؤال باز تحقیقی** می‌پرسد (مثلاً «کدام 
   4. **PENDING_DECISIONS** («تصمیم»، «بلاتکلیف»، «ثبت‌نشده»): `filter_attempts(statuses=[Submitted, Timed Out, Interrupted], decision=None)` → مرتب بر اساس نمره.
   - سؤال ناشناخته → `Finish` با پیام «این بررسی پشتیبانی نمی‌شود» + فهرست ۴ نوع بررسی مجاز؛ **بدون هیچ عدد**.
 - `runner.py`: `run_investigation(snapshot, question, planner, max_steps=8) -> Investigation` (خالص). هر `Step`: `kind` ∈ {`plan`, `act`, `observe`, `replan`, `finish`}، `text_fa`، و برای `act` نام ابزار + args، برای `observe` تعداد ردیف + `summary_fa`. سقف قدم → توقف امن با پیام.
-- پاسخ نهایی: جمع‌بندی فارسی **template** (بدون مدل) + جدول شواهد (attempt_id، نام، نمره٪، وضعیت، ضبط، تعداد رخداد، دلیل انتخاب) + جمله‌ی ثابت: «این فهرست پیشنهاد بازبینی است، نه حکم. رخداد نشانه‌ی بازبینی است نه اثبات تقلب؛ تصمیم با HR است.» نگهبان: هیچ‌جای خروجی واژه‌ی حکم تقلب (`VERDICT_TERMS` موجود) نباشد.
+- پاسخ نهایی: جمع‌بندی فارسی **template** (بدون مدل) + جدول شواهد (attempt_id، نام، نمره٪، وضعیت تلاش، تصمیم HR یا «ثبت‌نشده»، ضبط، تعداد رخداد، دلیل انتخاب) + جمله‌ی ثابت: «این فهرست پیشنهاد بازبینی است، نه حکم. رخداد نشانه‌ی بازبینی است نه اثبات تقلب؛ تصمیم با HR است.» نگهبان: هیچ‌جای خروجی واژه‌ی حکم تقلب (`VERDICT_TERMS` موجود) نباشد.
 
 ## ۴. API
 `POST /api/v1/hr/agent/investigate` (فقط HR مالک آزمون؛ همان الگوی `reports/query`) بدنه `{exam_id, question}` → `{planner: "rules", goal: str|null, supported: bool, steps: [...], answer_fa: str, evidence: [...], disclaimer_fa: str}`. در `API_CONTRACT.md` ثبت شود. بدون نوشتن در دیتابیس.

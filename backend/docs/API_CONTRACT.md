@@ -194,6 +194,7 @@ After successful identity verification, the backend sets an HttpOnly candidate s
 - The endpoint is read-only. It loads an exam snapshot and executes an allowlisted rule-based planner; it performs no DB writes and makes no external network call.
 - Request: `{ "exam_id": "<uuid>", "question": "<Persian investigation question>" }`; question length is 1–500 characters.
 - Response contains `planner: "rules"`, goal, supported flag, plan/act/observe/replan/finish steps, a Persian answer, evidence rows and a mandatory human-review disclaimer.
+- Each evidence row includes the current `decision` (`ACCEPT`, `REJECT`, `NEEDS_REVIEW`, or `null` when no HR decision is recorded); this is read-only snapshot data and is not changed by the agent.
 - Unsupported questions return `supported=false`, no evidence and no fabricated metrics.
 - Candidate name is returned only to the authenticated owning HR user for display. It is not sent to a language model; no LLM planner is implemented in this version.
 - The UI must label the planner as rule-based and must not describe its prioritization as a cheating verdict or hiring recommendation.

@@ -101,6 +101,15 @@ def test_scenario4_pending_decisions_sorted_by_score():  # AC2
     result = run_investigation(demo_snapshot(), Q4, RuleBasedPlanner())
     assert kinds(result) == ["plan", "act", "observe", "finish"]
     assert [e["attempt_id"] for e in result.evidence] == ["a1", "a2", "a3", "a4", "a6", "a5", "a7"]
+    assert all(e["decision"] is None for e in result.evidence)
+
+
+def test_evidence_preserves_existing_hr_decision():
+    snap = snapshot(attempt("pending", 85.0, recording="ناقص", decision=None),
+                    attempt("reviewed", 90.0, recording="ناقص", decision="NEEDS_REVIEW"))
+    result = run_investigation(snap, Q1, RuleBasedPlanner())
+    decisions = {row["attempt_id"]: row["decision"] for row in result.evidence}
+    assert decisions == {"pending": None, "reviewed": "NEEDS_REVIEW"}
 
 
 def test_unsupported_question_has_no_numbers():  # AC4

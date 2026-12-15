@@ -73,6 +73,7 @@ def _evidence(snapshot: ExamSnapshot, picks: tuple[tuple[str, str], ...]) -> lis
             "status": a.status,
             "recording": a.recording,
             "event_count": a.event_total,
+            "decision": a.decision,
             "reason_fa": _safe(reason),
         })
     return rows

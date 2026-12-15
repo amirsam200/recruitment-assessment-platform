@@ -65,6 +65,7 @@
 | HR-05 | Agent فقط شواهد ارائه کند و تصمیم استخدامی ننویسد | UI و HR decision قبل/بعد | Deferred |
 | HR-06 | فیلتر تلاش‌ها و Dashboard پس از expiry به‌روز باشند | IN_PROGRESS، TIMED_OUT، INTERRUPTED | Deferred؛ PR #56 تست CI دارد، اجرای محیطی باقی است |
 | HR-07 | دامنه و هم‌زمانی گزارش‌های قطعی پس از تغییر آزمون | پاسخ دیررس آزمون قبلی/خطای منقضی نباید نمایش داده شود؛ نتیجه باید عنوان آزمون مبدأ را نشان دهد | Deferred؛ سناریوهای HRR-01 تا HRR-05 در `REPORT_SCOPE_RACE_FIX_FA.md` |
+| HR-08 | نمایش وضعیت تصمیم HR در شواهد ایجنت بازرس | تلاش بدون تصمیم «ثبت‌نشده» و تصمیم‌های ACCEPT/REJECT/NEEDS_REVIEW دقیقاً مطابق پرونده نمایش داده شوند | Deferred؛ سناریوهای IDT-01 تا IDT-05 در `INVESTIGATOR_DECISION_TRACEABILITY_FA.md` |
 
 از اجرای seed script مربوط به Investigator Agent روی دیتابیس دارای داده خودداری شود، مگر با تأیید صریح و بررسی اثر آن.
 

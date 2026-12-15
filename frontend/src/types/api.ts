@@ -237,6 +237,7 @@ export interface AgentEvidence {
   status: string;
   recording: string;
   event_count: number;
+  decision: HRDecisionValue | null;
   reason_fa: string;
 }
 
