@@ -85,7 +85,7 @@ async def list_attempts(
         select(Attempt)
         .join(Exam, Exam.id == Attempt.exam_id)
         .where(Exam.organization_id == user.organization_id)
-        .options(selectinload(Attempt.candidate))
+        .options(selectinload(Attempt.candidate), selectinload(Attempt.decision))
     )
     if exam_id:
         stmt = stmt.where(Attempt.exam_id == exam_id)
@@ -118,6 +118,7 @@ async def list_attempts(
         AttemptListItemOut(
             attempt=attempt_out(attempt),
             candidate=CandidateOut.model_validate(attempt.candidate),
+            decision=attempt.decision.decision if attempt.decision else None,
         )
         for attempt in attempts
     ]

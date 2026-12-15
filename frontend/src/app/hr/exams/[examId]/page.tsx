@@ -341,7 +341,7 @@ export default function ExamDetailsPage() {
       <section className="card exam-section-card stack">
         <div className="exam-section-heading">
           <div><span className="eyebrow">نتایج ارزیابی</span><h2>تلاش‌های داوطلبان</h2><p className="subtitle">وضعیت و نتیجه شرکت‌کنندگان در این آزمون</p></div>
-          <span className="exam-count-chip">{attempts.length.toLocaleString("fa-IR")} تلاش</span>
+          <span className="exam-count-chip">{attempts.length.toLocaleString("fa-IR")} نتیجه مطابق فیلتر</span>
         </div>
         <div className="exam-attempt-toolbar">
           <button className="btn secondary" onClick={() => router.push(`/hr/exams/${examId}/candidates`)}>مدیریت داوطلبان</button>
@@ -383,7 +383,7 @@ export default function ExamDetailsPage() {
         {attemptsError && <div className="error">{attemptsError}</div>}
         {excelError && <div className="error">{excelError}</div>}
         {attemptsLoading ? <div className="exam-empty-state"><span className="hr-loading-dot" /><p className="muted">در حال دریافت تلاش‌ها...</p></div> :
-          attempts.length === 0 ? <div className="exam-empty-state"><span className="hr-empty-icon">◎</span><strong>هنوز تلاشی ثبت نشده است</strong><p className="muted">پس از شروع آزمون توسط داوطلبان، نتایج اینجا نمایش داده می‌شود.</p></div> :
+          attemptsError ? null : attempts.length === 0 ? <div className="exam-empty-state"><span className="hr-empty-icon">◎</span><strong>{statusFilter || recordingFilter || decisionFilter ? "نتیجه‌ای با فیلترهای انتخاب‌شده پیدا نشد" : "هنوز تلاشی ثبت نشده است"}</strong><p className="muted">{statusFilter || recordingFilter || decisionFilter ? "فیلترها را تغییر دهید یا پاک کنید تا نتایج بیشتری ببینید." : "پس از شروع آزمون توسط داوطلبان، نتایج اینجا نمایش داده می‌شود."}</p></div> :
           <div className="exam-attempt-list">
             {attempts.map(({attempt,candidate}, index) => (
               <article key={attempt.id} className="exam-attempt-row">
@@ -391,7 +391,10 @@ export default function ExamDetailsPage() {
                 <div className="exam-candidate-info">
                   <strong>{candidate.first_name} {candidate.last_name}</strong>
                   <span>{candidate.email || candidate.phone || "بدون اطلاعات تماس"}</span>
-                  <span>وضعیت: {({NOT_STARTED:"شروع‌نشده",IN_PROGRESS:"در حال انجام",SUBMITTED:"ارسال‌شده",TIMED_OUT:"پایان زمان",INTERRUPTED:"متوقف‌شده",CANCELLED:"لغوشده"} as Record<string,string>)[attempt.status] || attempt.status}</span>
+                  <span>وضعیت تلاش: {({NOT_STARTED:"شروع‌نشده",IN_PROGRESS:"در حال انجام",SUBMITTED:"ارسال‌شده",TIMED_OUT:"پایان زمان",INTERRUPTED:"متوقف‌شده",CANCELLED:"لغوشده"} as Record<string,string>)[attempt.status] || attempt.status}</span>
+                  <span>زمان شروع: {attempt.started_at ? new Date(attempt.started_at).toLocaleString("fa-IR", { timeZone: "Asia/Tehran" }) : "هنوز شروع نشده"}</span>
+                  <span>وضعیت ضبط: {attempt.recording_status === "COMPLETE" ? "کامل" : attempt.recording_status ? "ناقص یا در حال ضبط" : "بدون ضبط"}</span>
+                  <span>تصمیم HR: {({ACCEPT:"پذیرفته‌شده",REJECT:"ردشده",NEEDS_REVIEW:"نیازمند بازبینی"} as Record<string,string>)[attempt.decision ?? ""] || "ثبت‌نشده"}</span>
                 </div>
                 <div className="exam-attempt-score"><span>امتیاز کسب‌شده</span><strong>{attempt.score ?? "ثبت‌نشده"} <small>/ {attempt.max_score ?? "؟"}</small></strong></div>
                 <button className="btn primary exam-review-button" onClick={() => router.push(`/hr/attempts/${attempt.id}`)}>مشاهده جزئیات <span aria-hidden="true">←</span></button>

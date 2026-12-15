@@ -530,6 +530,7 @@ class AttemptOut(APIModel):
 class AttemptListItemOut(BaseModel):
     attempt: AttemptOut
     candidate: CandidateOut
+    decision: HRDecisionValue | None = None
 
 
 class AnswerUpsert(BaseModel):

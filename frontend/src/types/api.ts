@@ -46,6 +46,7 @@ export interface AttemptOut {
   score: string | number | null;
   max_score: string | number | null;
   recording_status: string | null;
+  decision: HRDecisionValue | null;
 }
 
 export interface CandidateAttemptOut {
