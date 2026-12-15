@@ -183,6 +183,7 @@ export default function CandidateLinkPage({ params }: { params: Promise<{ token:
                 <li>رویدادهای قابل تشخیص توسط مرورگر، مانند خروج از تب، ثبت می‌شوند.</li>
                 <li>رویدادها صرفاً سیگنال بررسی هستند و به‌تنهایی اثبات تقلب محسوب نمی‌شوند.</li>
                 <li>در صورت قطع ضبط، سیستم تا ۱۲۰ ثانیه فرصت بازگشت در نظر می‌گیرد.</li>
+                <li>پس از رفتن به سؤال بعد، بازگشت به سؤال قبلی ممکن نیست.</li>
               </ul>
             </div>
             <label className="field" style={{ gridTemplateColumns: "auto 1fr", alignItems: "start" }}>
