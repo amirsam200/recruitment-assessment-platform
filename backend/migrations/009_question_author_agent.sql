@@ -1,4 +1,4 @@
--- Spec 11 (post-MVP experiment behind AI_QUESTION_AGENT_ENABLED): knowledge base and question suggestions.
+-- Spec 11 (extra beyond the MVP, behind AI_QUESTION_AGENT_ENABLED): knowledge base and question suggestions.
 -- Only adds tables; no existing table is changed.
 CREATE TABLE IF NOT EXISTS knowledge_documents (
     id UUID PRIMARY KEY,

@@ -12,8 +12,8 @@ import type {
   QuestionSuggestResponse,
 } from "@/types/question-bank";
 
-// Spec 11: post-MVP experiment; only rendered when GET /hr/features says question_agent=true.
-const EXPERIMENT_BADGE = "آزمایشی — خارج از محدوده‌ی MVP (DD-21)";
+// Spec 11: extra beyond the MVP; only rendered when GET /hr/features says question_agent=true.
+const BEYOND_MVP_BADGE = "قابلیت فراتر از MVP (DD-21)";
 const RESPONSIBILITY_NOTE = "پیشنهاد هوش مصنوعی است؛ مسئولیت تأیید نهایی با HR است.";
 const NO_FALLBACK_NOTE = "این قابلیت فقط با مدل زبانی کار می‌کند و جایگزین قانون‌محور ندارد.";
 
@@ -267,7 +267,7 @@ export default function QuestionAuthorPanel({ categories, categoryLabels, onAcce
           <h2 id="question-author-title" className="title">پیشنهاد سؤال با هوش مصنوعی</h2>
           <p className="subtitle">ایجنت از دانش ثبت‌شده‌ی سازمان بخش‌های مرتبط را پیدا می‌کند، پیش‌نویس می‌نویسد، در کد اعتبارسنجی و با مدل نقد می‌کند. هیچ سؤالی بدون تأیید شما وارد بانک نمی‌شود.</p>
         </div>
-        <span className="badge warning">{EXPERIMENT_BADGE}</span>
+        <span className="badge warning">{BEYOND_MVP_BADGE}</span>
       </div>
       <div className="hr-report-note" role="note">{RESPONSIBILITY_NOTE} {NO_FALLBACK_NOTE}</div>
 
@@ -309,7 +309,7 @@ export default function QuestionAuthorPanel({ categories, categoryLabels, onAcce
         </div>
       </form>
 
-      {running && <div className="agent-run-status" role="status">در حال طراحی سؤال… (ممکن است تا دو دقیقه طول بکشد)</div>}
+      {running && <div className="agent-run-status" role="status">در حال طراحی سؤال… (معمولاً حدود یک و نیم دقیقه طول می‌کشد)</div>}
       {error && <div className="error" role="alert">{error}</div>}
       {notice && <div className="success" role="status">{notice}</div>}
 

@@ -7,7 +7,7 @@ import type { KnowledgeDocument } from "@/types/question-bank";
 
 const MAX_BYTES = 200 * 1024;
 
-// Spec 11: organization knowledge used by the question author agent (post-MVP experiment).
+// Spec 11: organization knowledge used by the question author agent (extra beyond the MVP).
 export default function KnowledgeBaseSection() {
   const router = useRouter();
   const [documents, setDocuments] = useState<KnowledgeDocument[]>([]);
@@ -100,7 +100,7 @@ export default function KnowledgeBaseSection() {
           <h2 id="knowledge-title" className="title">دانش سازمان</h2>
           <p className="subtitle">اسناد داخلی (متن یا Markdown) که ایجنت طراح سؤال از آن‌ها منبع می‌آورد. متن اسناد فقط داده است و دستور به مدل حساب نمی‌شود.</p>
         </div>
-        <span className="badge warning">آزمایشی</span>
+        <span className="badge warning">قابلیت فراتر از MVP (DD-21)</span>
       </div>
 
       {error && <div className="error" role="alert">{error}</div>}

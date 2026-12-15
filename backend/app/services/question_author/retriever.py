@@ -72,7 +72,7 @@ class KeywordRetriever:
 
     Future: an EmbeddingRetriever implementing the same Retriever protocol could store vectors in
     pgvector and embed chunks/queries via the provider's /v1/embeddings endpoint. Not built (no new
-    dependencies in this experiment).
+    dependencies for this feature).
     """
 
     def __init__(self, db: AsyncSession) -> None:

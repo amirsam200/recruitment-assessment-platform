@@ -46,7 +46,7 @@ export default function QuestionBankPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  // Spec 11 experiment: hidden unless the backend flag is on.
+  // Spec 11 (extra beyond the MVP): hidden when the backend flag is off.
   const [questionAgentEnabled, setQuestionAgentEnabled] = useState(false);
   const [authorPanelOpen, setAuthorPanelOpen] = useState(false);
 

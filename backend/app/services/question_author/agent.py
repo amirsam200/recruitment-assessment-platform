@@ -23,7 +23,7 @@ from .text import jaccard, normalize_fa, tokenize
 
 logger = logging.getLogger("okala.question_author")
 
-AUTHOR_BUDGET_SECONDS = 150  # whole run (up to 3 model calls)
+AUTHOR_BUDGET_SECONDS = 300  # whole run (up to 3 model calls)
 DUPLICATE_JACCARD = 0.6
 TEXT_MIN, TEXT_MAX, OPTION_MAX = 20, 1000, 300
 OPTION_COUNT = 4
@@ -157,7 +157,7 @@ def _draft_view(drafts: list[Draft]) -> str:
 async def _call_json(system: str, user: str) -> dict[str, Any]:
     """One model call returning a JSON object; one retry on unparsable output; ProviderUnavailable on failure."""
     settings = ai.get_settings()
-    timeout = settings.AI_AGENT_TIMEOUT_SECONDS
+    timeout = settings.AI_QUESTION_AGENT_TIMEOUT_SECONDS
     json_mode = settings.AI_AGENT_JSON_MODE
     try:
         reply = json_object_in(await ai._chat(system, user, timeout=timeout, json_mode=json_mode))

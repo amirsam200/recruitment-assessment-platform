@@ -223,6 +223,23 @@ def test_rules_engine_needs_a_model_and_calls_nothing(monkeypatch):
     assert result.status == "unavailable" and result.message_fa == NEEDS_MODEL_FA
 
 
+def test_question_agent_uses_its_own_timeout_not_the_planner_timeout(provider, monkeypatch):
+    calls, script = provider
+    seen = []
+    real_chat = ai._chat
+
+    async def spy(system, user, timeout=15, **kwargs):
+        seen.append(timeout)
+        return await real_chat(system, user, timeout=timeout, **kwargs)
+
+    monkeypatch.setattr(get_settings(), "AI_QUESTION_AGENT_TIMEOUT_SECONDS", 120.0)
+    monkeypatch.setattr(get_settings(), "AI_AGENT_TIMEOUT_SECONDS", 45.0)
+    monkeypatch.setattr(ai, "_chat", spy)
+    script += [generated(q()), reviews(True)]
+    run(author_questions(req(count=1), SOURCES, []))
+    assert seen == [120.0, 120.0]
+
+
 def test_budget_exceeded_is_unavailable(provider, monkeypatch):
     calls, script = provider
     monkeypatch.setattr(agent, "AUTHOR_BUDGET_SECONDS", 0)

@@ -443,7 +443,7 @@ class HRDecision(Base):
     decided_by_user: Mapped["HRUser"] = relationship(back_populates="decisions")
 
 
-# --- Spec 11: question author agent (post-MVP experiment, AI_QUESTION_AGENT_ENABLED) ---
+# --- Spec 11: question author agent (extra beyond the MVP, AI_QUESTION_AGENT_ENABLED) ---
 
 class KnowledgeDocument(TimestampMixin, Base):
     __tablename__ = "knowledge_documents"

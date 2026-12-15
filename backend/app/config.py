@@ -86,10 +86,12 @@ class Settings:
     AI_AGENT_TIMEOUT_SECONDS: float = float(os.getenv("AI_AGENT_TIMEOUT_SECONDS", "45"))
     # Send response_format=json_object on agent calls; off by default (slow on some providers).
     AI_AGENT_JSON_MODE: bool = os.getenv("AI_AGENT_JSON_MODE", "false").strip().lower() in ("1", "true", "yes", "on")
-    # Spec 11 post-MVP experiment (out of MVP scope per PRD §7.6 / DD-21); off by default.
-    AI_QUESTION_AGENT_ENABLED: bool = os.getenv("AI_QUESTION_AGENT_ENABLED", "false").strip().lower() in (
+    # Spec 11: extra beyond the MVP (conflicts with PRD §7.6 / DD-21); on by default, false restores strict PRD scope.
+    AI_QUESTION_AGENT_ENABLED: bool = os.getenv("AI_QUESTION_AGENT_ENABLED", "true").strip().lower() in (
         "1", "true", "yes", "on"
     )
+    # Per-call timeout for the question author agent only (the investigator planner keeps AI_AGENT_TIMEOUT_SECONDS).
+    AI_QUESTION_AGENT_TIMEOUT_SECONDS: float = float(os.getenv("AI_QUESTION_AGENT_TIMEOUT_SECONDS", "120"))
 
 
 def validate_security_settings(settings: Settings) -> None:

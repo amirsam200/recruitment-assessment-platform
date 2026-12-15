@@ -66,7 +66,7 @@ export type QuestionBankUsage = {
   question_count: number;
 };
 
-// Spec 11: question author agent (post-MVP experiment behind AI_QUESTION_AGENT_ENABLED)
+// Spec 11: question author agent (extra beyond the MVP, behind AI_QUESTION_AGENT_ENABLED)
 export type HRFeatures = {
   question_agent: boolean;
 };

@@ -164,7 +164,7 @@ const API_ERROR_MESSAGES: Record<string, string> = {
   IMAGE_TOO_LARGE: "حجم تصویر بیش از حد مجاز است.",
   INVALID_IMAGE_FORMAT: "فرمت تصویر پشتیبانی نمی‌شود. از PNG، JPEG یا WebP استفاده کنید.",
   CSRF_ORIGIN_REJECTED: "درخواست از مبدأ مجاز ارسال نشده است. صفحه را تازه‌سازی و دوباره تلاش کنید.",
-  FEATURE_DISABLED: "این قابلیت آزمایشی فعال نیست.",
+  FEATURE_DISABLED: "این قابلیت در این استقرار فعال نیست.",
   KNOWLEDGE_FILE_TYPE: "فقط فایل‌های ‎.txt و ‎.md پذیرفته می‌شوند.",
   KNOWLEDGE_FILE_TOO_LARGE: "حجم سند باید حداکثر ۲۰۰ کیلوبایت باشد.",
   KNOWLEDGE_FILE_ENCODING: "فایل باید متنی با کدگذاری UTF-8 باشد.",
@@ -473,7 +473,7 @@ export const api = {
       }),
     }),
 
-  // HR feature flags and the question author agent (Spec 11, post-MVP experiment)
+  // HR feature flags and the question author agent (Spec 11, extra beyond the MVP)
   getHRFeatures: () =>
     request<HRFeatures>("/hr/features"),
 

@@ -663,7 +663,7 @@ class AIQueryOut(BaseModel):
     reason: str | None = None
 
 
-# --- Spec 11: question author agent (post-MVP experiment) ---
+# --- Spec 11: question author agent (extra beyond the MVP) ---
 
 class KnowledgeDocumentCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
