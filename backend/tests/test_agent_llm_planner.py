@@ -155,7 +155,7 @@ def test_hr_question_redacts_candidate_pii_before_provider_call(provider):
 def test_failures_fall_back_to_rules(provider, reply, reason):
     _, script = provider
     script.append(reply)
-     data = run(run_investigation(private_snapshot(), Q4, make_planner())).to_dict()
+    data = run(run_investigation(private_snapshot(), Q4, make_planner())).to_dict()
     baseline = run(run_investigation(private_snapshot(), Q4, RuleBasedPlanner())).to_dict()
     assert data["planner"] == "rules" and data["fallback_reason"] == reason and data["model"] is None
     assert data["answer_fa"] == baseline["answer_fa"] and data["evidence"] == baseline["evidence"]
