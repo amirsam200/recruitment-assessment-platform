@@ -38,6 +38,7 @@ export function useAttemptRecorder(attemptId: string, enabled: boolean, initialS
   const streams = useRef<StreamPair | null>(null);
   const interruptionStarted = useRef<Record<RecordingType, number | null>>({ CAMERA: null, SCREEN: null });
   const pendingInterruptionEvents = useRef<Record<RecordingType, EventType | null>>({ CAMERA: null, SCREEN: null });
+  const interruptionEventRequests = useRef<Record<RecordingType, Promise<boolean> | null>>({ CAMERA: null, SCREEN: null });
   const initialStreamsStarted = useRef(false);
   const unmountFinalizer = useRef<number | null>(null);
 
@@ -199,7 +200,15 @@ export function useAttemptRecorder(attemptId: string, enabled: boolean, initialS
       const interruptionEvent: EventType = type === "SCREEN" ? "SCREEN_INTERRUPTED" : "CAMERA_INTERRUPTED";
       pendingInterruptionEvents.current[type] = interruptionEvent;
       if (type === "CAMERA") setCameraStream(null);
-      void logEvent(interruptionEvent).then((saved) => {
+      // Keep the first request reachable until it settles. If the candidate
+      // resumes quickly, reuse this request instead of creating a duplicate
+      // interruption event while the original response is still in flight.
+      const interruptionRequest = logEvent(interruptionEvent);
+      interruptionEventRequests.current[type] = interruptionRequest;
+      void interruptionRequest.then((saved) => {
+        if (interruptionEventRequests.current[type] === interruptionRequest) {
+          interruptionEventRequests.current[type] = null;
+        }
         if (saved && pendingInterruptionEvents.current[type] === interruptionEvent) {
           pendingInterruptionEvents.current[type] = null;
         } else if (!saved) {
@@ -286,12 +295,20 @@ export function useAttemptRecorder(attemptId: string, enabled: boolean, initialS
       interruptionStarted.current[type] = null;
       const pendingEvent = pendingInterruptionEvents.current[type];
       if (pendingEvent) {
-        const saved = await logEvent(pendingEvent);
+        const inFlightRequest = interruptionEventRequests.current[type];
+        const saved = inFlightRequest
+          ? await inFlightRequest
+          : await logEvent(pendingEvent);
         if (!saved) {
           newStream.getTracks().forEach((track) => track.stop());
           throw new Error("ثبت وقفه در سرور ناموفق بود.");
         }
-        pendingInterruptionEvents.current[type] = null;
+        if (pendingInterruptionEvents.current[type] === pendingEvent) {
+          pendingInterruptionEvents.current[type] = null;
+        }
+        if (interruptionEventRequests.current[type] === inFlightRequest) {
+          interruptionEventRequests.current[type] = null;
+        }
       }
       // Wait for any in-flight finalization. A previous attempt may have
       // failed after the track ended; in that case finishSession restores the

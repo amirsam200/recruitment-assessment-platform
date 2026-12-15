@@ -89,6 +89,7 @@
 | CRS-06 | مرورگر MediaRecorder را می‌سازد اما `start()` به‌صورت synchronous خطا می‌دهد | فرایند rollback معطل رویداد stop ناموجود نماند؛ streamهای دوربین/صفحه آزاد شوند و segment ناموفق COMPLETE نشود | Deferred؛ سناریوها در `CANDIDATE_RECORDING_START_EXCEPTION_FIX_FA.md` |
 | REC-11 / RRE-01 تا RRE-04 | یکپارچگی رخداد ازسرگیری ضبط و تطبیق پاسخ ازدست‌رفته | Resume بدون Pause فعال رد شود؛ فقط با هر دو segment فعال پذیرفته شود؛ مدت وقفه از زمان سرور محاسبه شود؛ پس از پاسخ ازدست‌رفته وضعیت سرور بازیابی شود و رخداد جعلی/تکراری ساخته نشود | Deferred؛ سناریوها در `RECORDING_RESUME_EVENT_INTEGRITY_FA.md` |
 | REC-12 / ROA-01 تا ROA-03 | ثبت مستقل رخداد هر جریان ضبط رهاشده هنگام بازیابی پس از Refresh | هر segment رهاشده INCOMPLETE بماند؛ رخداد CAMERA/SCREEN هر دو ثبت شوند؛ زمان اولین Pause حفظ شود؛ Resume پس از فعال‌شدن هر دو جریان انجام شود | Deferred؛ سناریوها در `RECORDING_ORPHAN_INTERRUPTION_AUDIT_FA.md` |
+| REC-13 / IER-01 تا IER-05 | جلوگیری از ثبت تکراری رخداد قطع ضبط در بازیابی سریع پیش از پاسخ API | درخواست اولیه تا تعیین تکلیف reuse شود؛ در موفقیت رخداد تکراری ساخته نشود؛ در شکست pending حفظ و retry بعدی مجاز باشد | Deferred؛ سناریوها در `RECORDING_INTERRUPTION_EVENT_REQUEST_DEDUP_FA.md` |
 
 تست قبلی ۲۰ attempt با payload مصنوعی جایگزین تست بار با ویدئوی واقعی دوربین و صفحه نیست.
 
