@@ -87,6 +87,7 @@
 | REC-08 | تداوم فایل پس از restart API host | playback و storage audit پس از restart | Deferred |
 | REC-10 / CRS-01 تا CRS-05 | rollback شروع ناقص ضبط دوربین/صفحه و بازیابی پس از خطای مجوز، API یا MediaRecorder | هر دو stream آزاد شوند، segmentهای باز نمانند و امکان تلاش مجدد/بازیابی حفظ شود | Deferred؛ سناریوها در `CANDIDATE_RECORDING_START_ROLLBACK_FA.md` |
 | CRS-06 | مرورگر MediaRecorder را می‌سازد اما `start()` به‌صورت synchronous خطا می‌دهد | فرایند rollback معطل رویداد stop ناموجود نماند؛ streamهای دوربین/صفحه آزاد شوند و segment ناموفق COMPLETE نشود | Deferred؛ سناریوها در `CANDIDATE_RECORDING_START_EXCEPTION_FIX_FA.md` |
+| REC-11 / RRE-01 تا RRE-04 | یکپارچگی رخداد ازسرگیری ضبط و تطبیق پاسخ ازدست‌رفته | Resume بدون Pause فعال رد شود؛ فقط با هر دو segment فعال پذیرفته شود؛ مدت وقفه از زمان سرور محاسبه شود؛ پس از پاسخ ازدست‌رفته وضعیت سرور بازیابی شود و رخداد جعلی/تکراری ساخته نشود | Deferred؛ سناریوها در `RECORDING_RESUME_EVENT_INTEGRITY_FA.md` |
 
 تست قبلی ۲۰ attempt با payload مصنوعی جایگزین تست بار با ویدئوی واقعی دوربین و صفحه نیست.
 

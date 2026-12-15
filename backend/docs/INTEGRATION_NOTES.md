@@ -19,6 +19,7 @@ The migration is idempotent through `ADD COLUMN IF NOT EXISTS`.
 - While paused, new answers are rejected with HTTP 409 / `RECORDING_PAUSED`.
 - The candidate timer freezes at the remaining time when the pause began. The server computes the effective deadline and extends the stored deadline by the recovered pause duration.
 - Recovery is accepted only after both camera and screen streams are live in the candidate UI. A `RECORDING_RESUMED` event closes the pause; its duration is calculated by the server, not trusted from the browser.
+- A resume event without an active server-side pause is rejected. If the resume request may have succeeded but its response was lost, the candidate UI reloads authoritative attempt state rather than recording a second resume.
 - If the pause reaches 120 seconds, the attempt becomes `INTERRUPTED` with `finished_at` set to the exact server-side recovery limit. Existing answers are preserved and unfinished recordings remain incomplete.
 - Submitting an attempt while paused is allowed and closes the pause.
 

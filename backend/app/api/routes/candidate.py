@@ -482,7 +482,15 @@ async def create_event(payload: EventCreate, attempt: Attempt = Depends(get_cand
     is_stop = is_recording_interruption(payload.type)
     is_resume = payload.type == EventType.RECORDING_RESUMED
     duration_ms = payload.duration_ms
-    if is_resume and attempt.paused_at is not None:
+    if is_resume:
+        if attempt.status != AttemptStatus.IN_PROGRESS:
+            raise api_error("ATTEMPT_NOT_ACTIVE", "Only an active attempt can resume recording.")
+        if attempt.paused_at is None:
+            raise api_error(
+                "RECORDING_NOT_PAUSED",
+                "There is no active recording interruption to resume.",
+                status.HTTP_409_CONFLICT,
+            )
         active_types = set((await db.scalars(
             select(Recording.type).where(
                 Recording.attempt_id == attempt.id,
@@ -496,8 +504,13 @@ async def create_event(payload: EventCreate, attempt: Attempt = Depends(get_cand
                 status.HTTP_409_CONFLICT,
             )
         gap = resume_attempt(attempt, now)
-        if gap is not None:
-            duration_ms = int(gap.total_seconds() * 1000)
+        if gap is None:
+            raise api_error(
+                "RECORDING_NOT_PAUSED",
+                "There is no active recording interruption to resume.",
+                status.HTTP_409_CONFLICT,
+            )
+        duration_ms = int(gap.total_seconds() * 1000)
     event = Event(
         attempt_id=attempt.id,
         type=payload.type,

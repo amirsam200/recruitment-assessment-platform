@@ -157,8 +157,14 @@ export function CandidateExam({
     resumeEventForPause.current = pausedAt;
     void api.createEvent(attemptId, "RECORDING_RESUMED")
       .then(() => load())
-      .catch(() => {
+      .catch((err) => {
         resumeEventForPause.current = null;
+        if (err instanceof ApiError && err.code === "RECORDING_NOT_PAUSED") {
+          // The server may have committed the resume while its response was lost.
+          // Reconcile authoritative attempt state instead of retrying a false resume.
+          void load();
+          return;
+        }
         setError("ازسرگیری ضبط در سرور ثبت نشد. اتصال را بررسی کنید و دوباره وضعیت ضبط را بررسی کنید.");
       });
   }, [attemptId, state, recorder.state.cameraActive, recorder.state.screenActive, load]);
