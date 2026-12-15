@@ -441,3 +441,88 @@ class HRDecision(Base):
 
     attempt: Mapped["Attempt"] = relationship(back_populates="decision")
     decided_by_user: Mapped["HRUser"] = relationship(back_populates="decisions")
+
+
+# --- Spec 11: question author agent (post-MVP experiment, AI_QUESTION_AGENT_ENABLED) ---
+
+class KnowledgeDocument(TimestampMixin, Base):
+    __tablename__ = "knowledge_documents"
+    __table_args__ = (
+        CheckConstraint("source_type IN ('TEXT', 'MARKDOWN')", name="ck_knowledge_document_source_type"),
+        Index("ix_knowledge_documents_org_active", "organization_id", "is_active"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    created_by: Mapped[UUID] = mapped_column(ForeignKey("hr_users.id"), nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    source_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    char_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    is_sample: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+    chunks: Mapped[list["KnowledgeChunk"]] = relationship(
+        back_populates="document", cascade="all, delete-orphan", order_by="KnowledgeChunk.chunk_index"
+    )
+
+
+class KnowledgeChunk(Base):
+    __tablename__ = "knowledge_chunks"
+    __table_args__ = (
+        UniqueConstraint("document_id", "chunk_index", name="uq_knowledge_chunk_document_index"),
+        Index("ix_knowledge_chunks_org", "organization_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    document_id: Mapped[UUID] = mapped_column(
+        ForeignKey("knowledge_documents.id", ondelete="CASCADE"), nullable=False
+    )
+    organization_id: Mapped[UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    chunk_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    token_count: Mapped[int] = mapped_column(Integer, nullable=False)
+
+    document: Mapped["KnowledgeDocument"] = relationship(back_populates="chunks")
+
+
+class QuestionSuggestion(Base):
+    __tablename__ = "question_suggestions"
+    __table_args__ = (
+        CheckConstraint("status IN ('PENDING', 'ACCEPTED', 'REJECTED')", name="ck_question_suggestion_status"),
+        CheckConstraint("difficulty IN ('EASY', 'MEDIUM', 'HARD')", name="ck_question_suggestion_difficulty"),
+        CheckConstraint("correct_option_index BETWEEN 0 AND 3", name="ck_question_suggestion_correct_index"),
+        Index("ix_question_suggestions_org_status", "organization_id", "status"),
+        Index("ix_question_suggestions_batch", "batch_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    requested_by: Mapped[UUID] = mapped_column(ForeignKey("hr_users.id"), nullable=False)
+    batch_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="PENDING")
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    options: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
+    correct_option_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    difficulty: Mapped[str] = mapped_column(String(20), nullable=False)
+    skill: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    category_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("question_categories.id", ondelete="SET NULL"), nullable=True
+    )
+    rationale_fa: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    grounded: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    source_chunk_ids: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    critique_fa: Mapped[str | None] = mapped_column(Text, nullable=True)
+    bank_item_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("question_bank_items.id", ondelete="SET NULL"), nullable=True
+    )
+    model: Mapped[str] = mapped_column(String(100), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
