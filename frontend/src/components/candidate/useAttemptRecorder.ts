@@ -173,7 +173,18 @@ export function useAttemptRecorder(attemptId: string, enabled: boolean, initialS
       // open for the next start request to mark INCOMPLETE as abandoned.
       void finishSession(type, session).catch(() => undefined);
     }, { once: true });
-    recorder.start(10000);
+    try {
+      recorder.start(10000);
+    } catch (startError) {
+      // MediaRecorder.start() may throw synchronously even after construction
+      // succeeded (for example, if the stream became inactive). In that case
+      // no "stop" event is guaranteed, so never route this session through
+      // finishSession(), which waits for that event.
+      if (sessions.current[type] === session) sessions.current[type] = null;
+      resolveStopped();
+      await api.completeRecording(started.recording_id).catch(() => undefined);
+      throw startError;
+    }
 
     setState((old) => ({
       ...old,
