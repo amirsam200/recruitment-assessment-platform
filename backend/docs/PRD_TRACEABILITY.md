@@ -202,3 +202,21 @@ The five post-MVP ideas requested by the product owner are product enhancements 
 PR #71 adds a separate content-blind Technical Support role/panel. PR #72 adds CI configuration. Neither is one of the five ideas above.
 
 All referenced PRs are merged into main as of `fcf5bfde20f0749f37141c0d885c1a079357ab36`. Merge status and CI success prove code integration and automated checks, not manual browser acceptance. Keep the existing AC and NFR verdicts unchanged unless new evidence is recorded in the acceptance pack or deferred validation register.
+
+
+
+## الحاقیه خط مبنای نهایی 2026-12-15
+
+**این الحاقیه و ماتریس PRD_COMPLIANCE_MATRIX_2026-12-15_FA.md وضعیت‌های قدیمی‌تر همین فایل را برای main جدید supersede می‌کنند.**
+
+- خط مبنا: 5348a8a7439ba0e11e3acd3989281347d5f3a862.
+- PR #117، #119 و #120 ادغام شده‌اند؛ PR #118 به‌عنوان PR تکراری و superseded بسته شده و تغییراتش در #120 با تغییرات #117 تلفیق شده‌اند.
+- Issue #83 پس از پذیرش مرورگر و ادغام #120 بسته شده است.
+- وضعیت AC-14 اصلاح می‌شود: نقش Technical Support و پنل محدود آن در PR #71 وجود دارند و PR #117 فعالیت عملیاتی و اطلاعات AI بدون Secret را توسعه داده است؛ عبارت قدیمی «نقش مستقل وجود ندارد» دیگر معتبر نیست.
+- FR-27 اصلاحات Lazy Expiry و به‌روزرسانی فیلترهای HR/Dashboard در main قرار دارند.
+- NFR-09 سرویس و Timer Template دارد؛ فعال‌سازی/پایش در مقصد، اقدام عملیات است نه قابلیت کدنویسی غایب.
+- FR-15 سازوکار رضایت نسخه‌دار/زمان‌دار دارد؛ تأیید متن حقوقی نهایی همچنان مالکیت Okala است.
+- AI-FR-03 fallback قاعده‌محور را به‌عنوان توسعه فراتر از سند حفظ می‌کند؛ این تفاوت از ماتریس انطباق حذف نشده است.
+- هیچ‌یک از قابلیت‌های فراتر از سند حذف نشده‌اند؛ فهرست کامل در ماتریس جدید آمده است.
+
+نتیجه خط مبنا: توسعه قابلیت‌های MVP در main تکمیل است. پذیرش رسمی و آمادگی Production همچنان باید بر اساس شواهد محیطی و تأیید مالک داده/زیرساخت انجام شود؛ این وضعیت نباید به‌اشتباه به‌عنوان قابلیت پیاده‌سازی‌نشده گزارش شود.
