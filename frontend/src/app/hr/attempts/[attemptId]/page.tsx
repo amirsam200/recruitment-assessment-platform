@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { api, ApiError, getApiBase, getImageUrl } from "@/lib/api-client";
 import type { AttemptDetailOut, AttemptStatus, EventType, HRDecisionValue, RecordingType } from "@/types/api";
@@ -27,6 +27,11 @@ const statusTone = (s:AttemptStatus) => s==="SUBMITTED" ? "good" : s==="TIMED_OU
 export default function HRAttemptDetailPage() {
   const { attemptId } = useParams<{attemptId:string}>();
   const router = useRouter();
+  const currentAttemptId = useRef(attemptId);
+  currentAttemptId.current = attemptId;
+  const loadSequence = useRef(0);
+  const summarySequence = useRef(0);
+  const decisionSequence = useRef(0);
   const [detail,setDetail] = useState<AttemptDetailOut|null>(null);
   const [exam,setExam] = useState<ExamDetail|null>(null);
   const [loading,setLoading] = useState(true);
@@ -39,25 +44,58 @@ export default function HRAttemptDetailPage() {
   const [aiSummaryUnavailable,setAiSummaryUnavailable] = useState(false);
 
   const load = useCallback(async()=>{
-    setLoading(true); setError("");
+    const requestId = ++loadSequence.current;
+    const requestedAttemptId = attemptId;
+    setLoading(true);
+    setError("");
+    setDecisionError("");
+    decisionSequence.current += 1;
+    setSaving(false);
+    setAiSummaryLoading(false);
+    setDetail(null);
+    setExam(null);
+    setAiSummary(null);
+    setAiSummaryMessage("");
+    setAiSummaryUnavailable(false);
+    summarySequence.current += 1;
     try {
-      const result = await api.getHRAttemptDetail(attemptId);
+      const result = await api.getHRAttemptDetail(requestedAttemptId);
+      if (requestId !== loadSequence.current || currentAttemptId.current !== requestedAttemptId) return;
       setDetail(result);
-      setExam(await api.getExam(result.attempt.exam_id));
+      try {
+        const examResult = await api.getExam(result.attempt.exam_id);
+        if (requestId === loadSequence.current && currentAttemptId.current === requestedAttemptId) {
+          setExam(examResult);
+        }
+      } catch (examError) {
+        if (requestId === loadSequence.current && currentAttemptId.current === requestedAttemptId) {
+          if (examError instanceof ApiError && examError.status === 401) {
+            router.replace("/login");
+            return;
+          }
+          setExam(null);
+        }
+      }
     } catch(e) {
+      if (requestId !== loadSequence.current || currentAttemptId.current !== requestedAttemptId) return;
       if(e instanceof ApiError && e.status===401){router.replace("/login");return;}
       setError(e instanceof Error ? e.message : "دریافت اطلاعات تلاش ناموفق بود.");
-    } finally {setLoading(false);}
+    } finally {
+      if (requestId === loadSequence.current && currentAttemptId.current === requestedAttemptId) setLoading(false);
+    }
   },[attemptId,router]);
   useEffect(()=>{void load();},[load]);
 
   async function generateAISummary() {
+    const requestId = ++summarySequence.current;
+    const requestedAttemptId = attemptId;
     setAiSummaryLoading(true);
     setAiSummary(null);
     setAiSummaryMessage("");
     setAiSummaryUnavailable(false);
     try {
-      const result = await api.getAttemptAISummary(attemptId);
+      const result = await api.getAttemptAISummary(requestedAttemptId);
+      if (requestId !== summarySequence.current || currentAttemptId.current !== requestedAttemptId) return;
       if (result.available && result.summary) {
         setAiSummary(result.summary);
       } else {
@@ -65,6 +103,7 @@ export default function HRAttemptDetailPage() {
         setAiSummaryMessage(result.reason || "تهیه خلاصه انجام نشد؛ فهرست خام رخدادها را بررسی کنید.");
       }
     } catch (e) {
+      if (requestId !== summarySequence.current || currentAttemptId.current !== requestedAttemptId) return;
       if (e instanceof ApiError && e.status === 401) {
         router.replace("/login");
         return;
@@ -72,17 +111,30 @@ export default function HRAttemptDetailPage() {
       setAiSummaryUnavailable(true);
       setAiSummaryMessage(e instanceof Error ? e.message : "تولید خلاصه تحلیلی رخدادها ناموفق بود.");
     } finally {
-      setAiSummaryLoading(false);
+      if (requestId === summarySequence.current && currentAttemptId.current === requestedAttemptId) {
+        setAiSummaryLoading(false);
+      }
     }
   }
 
   async function decide(value:HRDecisionValue) {
     if(!detail || !canDecide(detail.attempt.status)) return;
     if(!window.confirm(`آیا از ثبت تصمیم «${decisions[value]}» اطمینان دارید؟`)) return;
+    const requestedAttemptId = attemptId;
+    const requestId = ++decisionSequence.current;
     setSaving(true); setDecisionError("");
-    try { await api.setHRDecision(attemptId,{decision:value}); await load(); }
-    catch(e){if(e instanceof ApiError && e.status===401){router.replace("/login");return;} setDecisionError(e instanceof Error?e.message:"ثبت تصمیم ناموفق بود.");}
-    finally{setSaving(false);}
+    try {
+      await api.setHRDecision(requestedAttemptId,{decision:value});
+      if (currentAttemptId.current === requestedAttemptId && decisionSequence.current === requestId) await load();
+    }
+    catch(e){
+      if (currentAttemptId.current !== requestedAttemptId || decisionSequence.current !== requestId) return;
+      if(e instanceof ApiError && e.status===401){router.replace("/login");return;}
+      setDecisionError(e instanceof Error?e.message:"ثبت تصمیم ناموفق بود.");
+    }
+    finally{
+      if (currentAttemptId.current === requestedAttemptId && decisionSequence.current === requestId) setSaving(false);
+    }
   }
 
   if(loading) return <div className="attempt-loading"><span className="hr-loading-dot"/><p>در حال دریافت اطلاعات تلاش داوطلب...</p></div>;
