@@ -9,9 +9,9 @@ When `AI_ENGINE=provider` and `AI_BASE_URL` + `AI_API_KEY` are set, the investig
 
 ## 2. Design
 - Make the planner interface async: `async def next_step(goal, trace) -> Step | Finish`. `RuleBasedPlanner` gets a trivial async wrapper; `run_investigation` becomes `async`; the route awaits it. All Spec 08 tests keep passing (adapt to async only).
-- New `services/agent/llm_planner.py` with `class LLMPlanner` (`name = "llm"`). Each turn sends ONE chat completion via the existing `ai._chat` (OpenAI-compatible, timeout 15s, temperature 0, `_transport` test hook).
+- New `services/agent/llm_planner.py` with `class LLMPlanner` (`name = "llm"`). Each turn sends exactly ONE chat completion via the existing `ai._chat` (OpenAI-compatible, timeout hard-capped at 15s, temperature 0, `_transport` test hook); HTTP errors, unsupported JSON mode and invalid JSON fall back without retry.
 - Prompt (system, Persian+English OK): role = HR investigation planner; list of allowed tools with their argument schemas (exactly the Spec 08 tool registry, read-only); rules: answer only with JSON, never state or imply cheating, never invent numbers, max steps.
-- User content = goal kind + HR question + compact trace of previous steps (tool name, args, result rows). **Privacy filter before sending (mandatory):** rows sent to the model contain only `ref` (stable short label like `A1`, `A2` mapped server-side to attempt_id), `status`, `score_pct`, `recording`, `event_counts`, `event_total`, `gap_ms`, `decision`. NEVER `candidate_name`, email, phone, raw attempt UUID, event metadata, question/answer/option/key text.
+- User content = goal kind + HR question + compact trace of previous steps (tool name, args, result rows). **Privacy filter before sending (mandatory):** rows sent to the model contain only `ref` (stable short label like `A1`, `A2` mapped server-side to attempt_id), `status`, `score_pct`, `recording`, `event_counts`, `event_total`, `gap_ms`, `decision`. NEVER send candidate names, email, phone, raw attempt UUID, event metadata, or assessment question/answer/option/key text. The HR free-text query may be sent only after redacting candidate names known in the exam snapshot, email addresses, phone-like/long numeric identifiers and UUIDs. The UI must warn HR not to include personal information; this heuristic redaction is not a guarantee of complete anonymization.
 - Model reply JSON, one of:
   - `{"action":"call","tool":"<name>","args":{...},"why_fa":"..."}`
   - `{"action":"finish","answer_fa":"...","picks":["A1","A3"]}`
@@ -30,7 +30,7 @@ Label shows: `planner=="llm"` → «برنامه‌ریز: مدل زبانی (<m
 ## 5. Acceptance
 - AC1 No key / AI_ENGINE=rules → response identical to Spec 08 (`planner="rules"`, `fallback_reason=null`).
 - AC2 MockTransport returning valid call→call→finish JSON → `planner="llm"`, steps reflect model choices, evidence from code.
-- AC3 Captured request bodies contain no candidate name, no email, no raw attempt UUID, no question/answer text (assert on serialized payload with seeded data).
+- AC3 Captured request bodies contain no candidate name, no email, no phone number, no raw attempt UUID, no assessment question/answer/option/key text; include an HR query deliberately containing seeded candidate names and direct identifiers and assert those values are redacted. The sanitized HR intent may remain.
 - AC4 Invalid JSON / unknown tool / bad args / 500 / timeout → each falls back, `fallback_reason` set, result still correct.
 - AC5 Model answer with a verdict term or an invented number → replaced by rules text.
 - AC6 API key never appears in logs or responses (caplog test).
