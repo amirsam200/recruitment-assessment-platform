@@ -30,6 +30,8 @@ export function useAttemptRecorder(attemptId: string, enabled: boolean, initialS
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [resuming, setResuming] = useState<Record<RecordingType, boolean>>({ CAMERA: false, SCREEN: false });
+  const [starting, setStarting] = useState(false);
+  const startingRef = useRef(false);
   const resumingRef = useRef<Record<RecordingType, boolean>>({ CAMERA: false, SCREEN: false });
   const sessions = useRef<Record<RecordingType, RecordingSession | null>>({ CAMERA: null, SCREEN: null });
   const finishing = useRef<Record<RecordingType, Set<Promise<void>>>>({ CAMERA: new Set(), SCREEN: new Set() });
@@ -214,13 +216,48 @@ export function useAttemptRecorder(attemptId: string, enabled: boolean, initialS
   const startWithStreams = useCallback(async (pair: StreamPair) => {
     setError("");
     streams.current = pair;
-    await startOne("CAMERA", pair.camera);
-    await startOne("SCREEN", pair.screen);
-  }, [startOne]);
+    try {
+      // Retry any segment whose previous rollback could not finish before
+      // replacing its session reference with a new recording.
+      for (const type of ["CAMERA", "SCREEN"] as RecordingType[]) {
+        const pending = sessions.current[type];
+        if (pending) await finishSession(type, pending);
+        await Promise.all([...finishing.current[type]]);
+      }
+      // Treat camera + screen startup as one operation. If either segment
+      // cannot start, finalize anything already opened and release both streams.
+      await startOne("CAMERA", pair.camera);
+      await startOne("SCREEN", pair.screen);
+    } catch (startError) {
+      await Promise.all([
+        stopOne("CAMERA", true).catch(() => undefined),
+        stopOne("SCREEN", true).catch(() => undefined),
+      ]);
+      pair.camera.getTracks().forEach((track) => track.stop());
+      pair.screen.getTracks().forEach((track) => track.stop());
+      streams.current = null;
+      setCameraStream(null);
+      setState((old) => ({ ...old, cameraActive: false, screenActive: false }));
+      setError("فعال‌سازی هم‌زمان دوربین و صفحه‌نمایش کامل نشد. مجوزها و اتصال را بررسی کنید و دوباره تلاش کنید.");
+      throw startError;
+    }
+  }, [finishSession, startOne, stopOne]);
 
   const startFromUserGesture = useCallback(async () => {
-    const pair = await acquire();
-    await startWithStreams(pair);
+    if (startingRef.current) return;
+    startingRef.current = true;
+    setStarting(true);
+    try {
+      const pair = await acquire();
+      await startWithStreams(pair);
+    } catch {
+      // Permission denial and partial startup are expected recovery paths;
+      // surface them in the candidate UI rather than leaking an unhandled rejection.
+      setError("فعال‌سازی ضبط انجام نشد. مجوز دوربین و اشتراک صفحه و اتصال شبکه را بررسی کنید.");
+    } finally {
+      startingRef.current = false;
+      setStarting(false);
+    }
   }, [acquire, startWithStreams]);
 
   const resume = useCallback(async (type: RecordingType) => {
@@ -373,5 +410,5 @@ export function useAttemptRecorder(attemptId: string, enabled: boolean, initialS
     }
   }, [stopOne]);
 
-  return { state, notice, error, resuming, cameraStream, startFromUserGesture, resume, stopAndCompleteAll };
+  return { state, notice, error, resuming, starting, cameraStream, startFromUserGesture, resume, stopAndCompleteAll };
 }

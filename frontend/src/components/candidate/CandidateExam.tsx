@@ -375,13 +375,14 @@ export function CandidateExam({
             <div className={`timer ${secondsLeft <= 60 ? "urgent" : ""}`} role="timer" aria-label={`زمان باقی‌مانده ${formatTime(secondsLeft)}`}>{formatTime(secondsLeft)}</div>
           </div>
 
-          {!recorder.state.cameraActive && !recorder.state.screenActive && !initialStreams && state.attempt.status === "IN_PROGRESS" && (
+          {!recorder.state.cameraActive && !recorder.state.screenActive &&
+            (!initialStreams || Boolean(recorder.error)) && state.attempt.status === "IN_PROGRESS" && (
             <div className="warning" style={{ marginBottom: 14 }}>
-              <div>برای ادامه آزمون، به دلیل بارگذاری مجدد صفحه باید ضبط دوربین و صفحه‌نمایش دوباره فعال شود.</div>
-              <button className="btn primary" style={{ marginTop: 10 }} onClick={() => void (async () => {
+              <div>{recorder.error || "برای ادامه آزمون، به دلیل بارگذاری مجدد صفحه باید ضبط دوربین و صفحه‌نمایش دوباره فعال شود."}</div>
+              <button className="btn primary" style={{ marginTop: 10 }} disabled={recorder.starting} onClick={() => void (async () => {
                 await recorder.startFromUserGesture();
                 await load();
-              })()}>فعال‌سازی ضبط و ادامه</button>
+              })()}>{recorder.starting ? "در حال فعال‌سازی..." : "فعال‌سازی ضبط و ادامه"}</button>
             </div>
           )}
 

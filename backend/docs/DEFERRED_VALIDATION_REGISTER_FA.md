@@ -84,6 +84,7 @@
 | REC-06 | فشار حافظه در upload هم‌زمان | RSS/Memory و خطاهای 413/5xx | Deferred |
 | REC-07 | فایل بزرگ و سقف‌های upload | رعایت محدودیت اندازه و پیام خطا | Deferred |
 | REC-08 | تداوم فایل پس از restart API host | playback و storage audit پس از restart | Deferred |
+| REC-10 / CRS-01 تا CRS-05 | rollback شروع ناقص ضبط دوربین/صفحه و بازیابی پس از خطای مجوز، API یا MediaRecorder | هر دو stream آزاد شوند، segmentهای باز نمانند و امکان تلاش مجدد/بازیابی حفظ شود | Deferred؛ سناریوها در `CANDIDATE_RECORDING_START_ROLLBACK_FA.md` |
 
 تست قبلی ۲۰ attempt با payload مصنوعی جایگزین تست بار با ویدئوی واقعی دوربین و صفحه نیست.
 
