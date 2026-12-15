@@ -301,7 +301,7 @@ export default function HRDashboardPage() {
                     </td>
                     <td>{formatPercent(exam.average_score_percentage)}</td>
                     <td><span className={exam.pending_decisions ? "hr-exec-pending-count" : "hr-exec-zero-count"}>{formatNumber(exam.pending_decisions)}</span></td>
-                    <td><button className="hr-exec-row-action" type="button" onClick={() => router.push(`/hr/exams/${encodeURIComponent(exam.exam_id)}`)}>مشاهده <span aria-hidden="true">←</span></button></td>
+                    <td><button className="hr-exec-row-action" type="button" onClick={() => router.push(`/hr/attempts?queue=pending-decisions&examId=${encodeURIComponent(exam.exam_id)}`)}>مشاهده <span aria-hidden="true">←</span></button></td>
                   </tr>
                 ))}
               </tbody>

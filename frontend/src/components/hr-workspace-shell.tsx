@@ -50,11 +50,10 @@ export function HrWorkspaceShell({ children }: { children: React.ReactNode }) {
   const questionBankPage = pathname.startsWith("/hr/question-bank");
   const candidateBankPage = pathname.startsWith("/hr/candidate-bank");
   const examListActive = onDashboard && activeSection === "exams";
-  const examIndexActive = pathname === "/hr/exams";
   const examCreateActive = pathname === "/hr/exams/new";
   const examDetailActive = pathname.startsWith("/hr/exams/") && !examCreateActive;
   const attemptsActive = pathname === "/hr/attempts" || pathname.startsWith("/hr/attempts/");
-  const examsGroupActive = examListActive || examIndexActive || examCreateActive || examDetailActive || attemptsActive;
+  const examsGroupActive = examListActive || examCreateActive || examDetailActive || attemptsActive;
 
   useEffect(() => {
     const activeGroup = questionBankPage ? "questions" : candidateBankPage ? "candidates" : examsGroupActive ? "exams" : null;
@@ -66,7 +65,6 @@ export function HrWorkspaceShell({ children }: { children: React.ReactNode }) {
   const pageTitle = reportsActive ? "گزارش و تحلیل"
     : questionBankPage ? "بانک سؤالات"
     : candidateBankPage ? "بانک داوطلبان"
-    : examIndexActive ? "فهرست آزمون‌ها"
     : overviewActive ? "داشبورد منابع انسانی"
     : attemptsActive ? "تلاش‌های داوطلبان"
     : pathname.includes("/candidates") ? "مدیریت داوطلبان آزمون"
@@ -137,14 +135,14 @@ export function HrWorkspaceShell({ children }: { children: React.ReactNode }) {
 
           <div className="hr-nav-group">
             <div className="hr-nav-parent-row">
-              <button type="button" className={examsGroupActive ? "hr-nav-group-toggle expanded active" : "hr-nav-group-toggle"} onClick={() => { setExpandedGroups(current => ({ ...current, exams: true })); router.push("/hr/exams"); }}>
+              <button type="button" className={examsGroupActive ? "hr-nav-group-toggle expanded active" : "hr-nav-group-toggle"} onClick={() => { setExpandedGroups(current => ({ ...current, exams: true })); router.push("/hr/exams/new"); }}>
                 <span className="hr-nav-icon">▤</span><span>مدیریت آزمون‌ها</span>
               </button>
               <button type="button" className="hr-nav-expand" aria-label="باز یا بسته کردن زیرمنوی مدیریت آزمون‌ها" aria-expanded={!!expandedGroups.exams} onClick={() => toggleGroup("exams")}>⌄</button>
             </div>
             {expandedGroups.exams && (
               <div className="hr-nav-submenu">
-                <Link href="/hr/exams" className={examIndexActive || examListActive ? "hr-nav-sublink active" : "hr-nav-sublink"}>فهرست آزمون‌ها</Link>
+                <Link href="/hr#exams" onClick={() => setActiveSection("exams")} className={examListActive ? "hr-nav-sublink active" : "hr-nav-sublink"}>فهرست آزمون‌ها</Link>
                 <Link href="/hr/exams/new" className={examCreateActive ? "hr-nav-sublink active" : "hr-nav-sublink"}>ایجاد آزمون</Link>
                 <Link href="/hr/attempts" className={attemptsActive ? "hr-nav-sublink active" : "hr-nav-sublink"}>تلاش‌های داوطلبان</Link>
                 {examDetailActive && <Link href={pathname} className="hr-nav-sublink active" aria-current="page">{pathname.includes("/candidates") ? "مدیریت داوطلبان آزمون" : pathname.includes("/questions") ? "سؤالات آزمون" : "جزئیات آزمون"}</Link>}
