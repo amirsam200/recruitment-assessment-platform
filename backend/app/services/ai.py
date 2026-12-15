@@ -17,11 +17,11 @@ from ..models import Attempt, Event, Recording
 from .excel_export import EVENT_NAMES, EVENT_TIME_FORMAT, STATUS_LABELS, to_tehran
 
 SUPPORTED_INTENTS = {
-    # Match the more specific event-count intent before the generic count/status intent.
+    # Specific report intents must precede the generic count/status intent.
     "MOST_EVENTS": ["بیشترین رویداد", "بیشترین رخداد", "بیشترین تعداد رخداد", "بیشترین event", "most events", "event"],
-    "STATUS_COUNT": ["status", "وضعیت", "تعداد", "چند نفر", "چند آزمون"],
-    "SCORE_STATS": ["میانگین نمره", "حداقل نمره", "حداکثر نمره", "average score", "mean score", "score"],
     "INCOMPLETE_RECORDINGS": ["ضبط", "رکورد ناقص", "incomplete recording", "recording"],
+    "SCORE_STATS": ["میانگین نمره", "حداقل نمره", "حداکثر نمره", "average score", "mean score", "score"],
+    "STATUS_COUNT": ["status", "وضعیت", "تعداد", "چند نفر", "چند آزمون"],
 }
 
 # Fixed user-facing texts (Spec 05)

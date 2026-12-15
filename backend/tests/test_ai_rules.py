@@ -201,6 +201,18 @@ def test_query_report_without_provider_uses_template(no_provider, monkeypatch):
 
 
 # AC6 (criterion 17): unsupported question -> no numbers
+@pytest.mark.parametrize(
+    "question",
+    ["تعداد ضبط ناقص", "تعداد رکورد ناقص", "چند ضبط ناقص داریم؟"],
+)
+def test_incomplete_recording_intent_precedes_generic_count(question):
+    assert ai.classify_intent(question) == "INCOMPLETE_RECORDINGS"
+
+
+def test_status_count_intent_remains_available():
+    assert ai.classify_intent("تعداد وضعیت‌ها") == "STATUS_COUNT"
+
+
 def test_unsupported_question(no_provider):
     out = run(ai.query_report(None, uuid4(), "برایم یک تحلیل آزاد از شخصیت داوطلب بده"))
     assert out["supported"] is False and out["result"] is None and out["answer"] is None
