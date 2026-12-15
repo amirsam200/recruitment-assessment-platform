@@ -19,6 +19,7 @@ from ...enums import HRDecisionValue
 from .. import ai
 from ..excel_export import EVENT_NAMES, STATUS_LABELS
 from .planner import Finish, Goal, PlannerFallback, RuleBasedPlanner, Step
+from .snapshot import ExamSnapshot
 from .tools import NO_DECISION, ToolResult
 
 MAX_ROWS_TO_MODEL = 50
@@ -53,7 +54,7 @@ Rules:
 - Never invent numbers: every number in answer_fa must come from the tool results you were given.
 - Write why_fa and answer_fa in Persian."""
 
-_REF = re.compile(r"\bA\d+\b")
+_REF = re.compile(r"(?<![A-Za-z0-9_])A\d+(?![0-9])")
 _NUMBER = re.compile(r"[0-9۰-۹٠-٩]+(?:[.٫][0-9۰-۹٠-٩]+)?")
 _DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩٫", "01234567890123456789.")
 
@@ -235,6 +236,21 @@ class LLMPlanner:
 
     def __init__(self) -> None:
         self.model = ai.get_settings().AI_MODEL
+        self._snapshot: ExamSnapshot | None = None
+
+    def bind_snapshot(self, snapshot: ExamSnapshot) -> None:
+        """Server-side only: used to show HR names instead of refs; never sent to the model."""
+        self._snapshot = snapshot
+
+    def _named(self, text: str, from_ref: dict[str, str]) -> str:
+        """Replace every ref with the candidate name; an unknown ref is a bad reply."""
+        def name(match: re.Match[str]) -> str:
+            attempt_id = from_ref.get(match.group(0))
+            snap = self._snapshot.get(attempt_id) if (attempt_id and self._snapshot) else None
+            if snap is None:
+                raise PlannerFallback("bad_args")
+            return snap.candidate_name
+        return _REF.sub(name, text)
 
     async def _ask(self, goal: Goal, trace: list[Step]) -> dict[str, Any]:
         tool_calls = sum(1 for s in trace if s.kind == "act")
@@ -268,7 +284,8 @@ class LLMPlanner:
             kwargs = validate_call(tool, reply.get("args"), from_ref)
             if invented_numbers(why, results, reply.get("args")):  # its own args may be cited
                 raise PlannerFallback("invented_number")
-            return Step("act", why.strip() or f"اجرای ابزار {tool}", tool=tool, args=kwargs)
+            why = self._named(why.strip(), from_ref)
+            return Step("act", why or f"اجرای ابزار {tool}", tool=tool, args=kwargs)
 
         answer = reply.get("answer_fa")
         picks = reply.get("picks", [])
@@ -281,7 +298,7 @@ class LLMPlanner:
         if invented_numbers(answer, results):
             raise PlannerFallback("invented_number")
         ids = list(dict.fromkeys(from_ref[p] for p in picks))
-        return Finish(answer.strip(), tuple((i, LLM_PICK_REASON_FA) for i in ids))
+        return Finish(self._named(answer.strip(), from_ref), tuple((i, LLM_PICK_REASON_FA) for i in ids))
 
 
 def ai_has_verdict(text: str) -> bool:

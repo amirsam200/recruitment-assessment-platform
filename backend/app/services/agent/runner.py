@@ -113,6 +113,9 @@ async def run_investigation(snapshot: ExamSnapshot, question: str, planner: Plan
 
 async def _loop(snapshot: ExamSnapshot, question: str, planner: Planner, max_steps: int) -> Investigation:
     """max_steps caps tool calls (act steps); the loop also has a hard cap on planner turns."""
+    bind = getattr(planner, "bind_snapshot", None)
+    if bind is not None:
+        bind(snapshot)
     kind = classify_goal(question)
     goal = Goal(kind, question)
     trace: list[Step] = []

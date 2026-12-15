@@ -198,6 +198,33 @@ def test_event_summary_keeps_default_timeout(provider, monkeypatch):
     assert seen == [15]
 
 
+def test_refs_in_answer_and_why_become_candidate_names(provider):
+    _, script = provider
+    script += [
+        call("top_by_events", {"event_types": ["TabHidden"], "limit": 5}, "خروج از تب"),
+        call("attempt_timeline", {"attempt_id": "A1"}, "خط زمانی A1 را می‌بینم"),
+        finish("A2 بیشترین خروج از تب را دارد", ["A1"]),
+    ]
+    snap = snapshot(
+        attempt(UUID_A, 60.0, events={"TabHidden": 1}, name="زهرا رضایی"),
+        attempt(UUID_B, 90.0, events={"TabHidden": 4}, name="علی محمدی"),
+    )
+    data = run(run_investigation(snap, Q1, make_planner())).to_dict()
+    assert data["planner"] == "llm" and data["fallback_reason"] is None
+    # top_by_events orders by count: A1 = UUID_B (4 tab exits), A2 = UUID_A (1).
+    assert data["answer_fa"] == "زهرا رضایی بیشترین خروج از تب را دارد"
+    assert "A2" not in data["answer_fa"]
+    timeline_step = [s for s in data["steps"] if s.get("tool") == "attempt_timeline"][0]
+    assert timeline_step["text_fa"] == "خط زمانی علی محمدی را می‌بینم"
+
+
+def test_unknown_ref_in_answer_falls_back(provider):
+    _, script = provider
+    script += [call("filter_attempts", {}), finish("A9 مورد اول است", ["A1"])]
+    data = run(run_investigation(private_snapshot(), Q4, make_planner())).to_dict()
+    assert data["fallback_reason"] == "bad_args" and "A9" not in data["answer_fa"]
+
+
 # AC5
 @pytest.mark.parametrize("answer,reason", [
     ("این داوطلب متقلب است.", "verdict_text"),
