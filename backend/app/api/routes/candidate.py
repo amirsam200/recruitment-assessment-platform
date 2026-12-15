@@ -114,6 +114,21 @@ async def get_link(db: AsyncSession, token: str, *, for_update: bool = False) ->
     return link
 
 
+IDENTITY_MAX_FAILURES = 5
+IDENTITY_LOCK_MINUTES = 15
+
+
+def register_identity_failure(link: CandidateLink, now: datetime) -> None:
+    """Count a failed identity check and lock after five (FR-11)."""
+    # An expired lock starts a fresh count instead of re-locking on the next failure.
+    if link.locked_until and now >= link.locked_until:
+        link.failed_attempts = 0
+        link.locked_until = None
+    link.failed_attempts += 1
+    if link.failed_attempts >= IDENTITY_MAX_FAILURES:
+        link.locked_until = now + timedelta(minutes=IDENTITY_LOCK_MINUTES)
+
+
 def ensure_link_open(link: CandidateLink) -> None:
     now = utcnow()
     if link.exam.status != ExamStatus.PUBLISHED:
@@ -194,9 +209,7 @@ async def verify_identity(
     email_match = bool(payload.email and link.candidate.email and payload.email.lower() == link.candidate.email.lower())
     phone_match = bool(payload.phone and link.candidate.phone and normalize_phone(payload.phone) == normalize_phone(link.candidate.phone))
     if not identity_matches_registered_contacts(link.candidate, payload):
-        link.failed_attempts += 1
-        if link.failed_attempts >= 5:
-            link.locked_until = utcnow() + timedelta(minutes=15)
+        register_identity_failure(link, utcnow())
         await db.commit()
         raise api_error("IDENTITY_MISMATCH", "Identity information does not match the invitation.", status.HTTP_403_FORBIDDEN)
 
