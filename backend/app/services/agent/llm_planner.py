@@ -2,8 +2,9 @@
 
 The model only chooses the next read-only tool or finishes with refs. Code validates every
 reply, maps refs back to attempt ids, and on any problem raises PlannerFallback so the runner
-switches to RuleBasedPlanner. The model never sees names, contacts, raw attempt ids, event
-metadata or question/answer/option/key text.
+switches to RuleBasedPlanner. Assessment question/answer/option/key text never leaves the
+server. The HR's intent question is sent only after known candidate names and common direct
+identifiers have been redacted; the UI also warns HR not to include personal information.
 """
 
 from __future__ import annotations
@@ -83,6 +84,28 @@ def persian_labels(text: str) -> str:
     return _EN_LABEL.sub(lambda m: _EN_LABEL_KEYS[m.group(1).lower()], text)
 
 _REF = re.compile(r"(?<![A-Za-z0-9_])A\d+(?![0-9])")
+_EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}(?!\w)", re.IGNORECASE)
+_UUID = re.compile(r"(?i)\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b")
+_LONG_NUMBER = re.compile(r"(?<!\w)(?:\+?[0-9۰-۹٠-٩][0-9۰-۹٠-٩\s().-]{6,}[0-9۰-۹٠-٩])(?!\w)")
+_REDACTED = "[اطلاعات حذف‌شده]"
+
+
+def redact_hr_question(question: str, candidate_names: tuple[str, ...] = ()) -> str:
+    """Preserve the HR intent while removing known names and common direct identifiers."""
+    redacted = _EMAIL.sub(_REDACTED, question)
+    redacted = _UUID.sub(_REDACTED, redacted)
+    redacted = _LONG_NUMBER.sub(_REDACTED, redacted)
+    names: set[str] = set()
+    for candidate_name in candidate_names:
+        clean_name = _EMAIL.sub("", candidate_name).strip()
+        if clean_name:
+            names.add(clean_name)
+            names.update(part for part in re.split(r"\s+", clean_name) if len(part) >= 3)
+    for name in sorted(names, key=len, reverse=True):
+        redacted = re.sub(r"(?<!\w)" + re.escape(name) + r"(?!\w)", _REDACTED, redacted, flags=re.IGNORECASE)
+    return redacted
+
+
 _NUMBER = re.compile(r"[0-9۰-۹٠-٩]+(?:[.٫][0-9۰-۹٠-٩]+)?")
 _DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩٫", "01234567890123456789.")
 
@@ -143,7 +166,8 @@ def invented_numbers(text: str, results: list[ToolResult], extra: Any = None) ->
     return any(n is not None and n not in allowed for n in found)
 
 
-def model_view(goal: Goal, trace: list[Step], tool_calls: int) -> dict[str, Any]:
+def model_view(goal: Goal, trace: list[Step], tool_calls: int,
+               candidate_names: tuple[str, ...] = ()) -> dict[str, Any]:
     """Privacy filter (mandatory): the only data that leaves the server."""
     results = _results(trace)
     known = _known_rows(results)
@@ -170,7 +194,7 @@ def model_view(goal: Goal, trace: list[Step], tool_calls: int) -> dict[str, Any]
         steps.append({"tool": result.name, "args": args, "row_count": len(result.rows), "rows": rows})
     return {
         "goal": goal.kind.value if goal.kind else None,
-        "question": goal.question,
+        "question": redact_hr_question(goal.question, candidate_names),
         "tool_calls_used": tool_calls,
         "max_tool_calls": MAX_STEPS,
         "trace": steps,
@@ -178,7 +202,6 @@ def model_view(goal: Goal, trace: list[Step], tool_calls: int) -> dict[str, Any]
 
 
 _THINK = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
-JSON_ONLY_NUDGE = "Reply with the JSON object only."
 
 
 def first_json_object(text: str) -> str | None:
@@ -296,10 +319,12 @@ class LLMPlanner:
     def __init__(self) -> None:
         self.model = ai.get_settings().AI_MODEL
         self._snapshot: ExamSnapshot | None = None
+        self._candidate_names: tuple[str, ...] = ()
 
     def bind_snapshot(self, snapshot: ExamSnapshot) -> None:
         """Server-side only: used to show HR names instead of refs; never sent to the model."""
         self._snapshot = snapshot
+        self._candidate_names = tuple(a.candidate_name for a in snapshot.attempts if a.candidate_name)
 
     def _named(self, text: str, from_ref: dict[str, str]) -> str:
         """Replace every ref with the candidate name; an unknown ref is a bad reply."""
@@ -313,16 +338,12 @@ class LLMPlanner:
 
     async def _ask(self, goal: Goal, trace: list[Step]) -> dict[str, Any]:
         tool_calls = sum(1 for s in trace if s.kind == "act")
-        user = json.dumps(model_view(goal, trace, tool_calls), ensure_ascii=False)
-        timeout = ai.get_settings().AI_AGENT_TIMEOUT_SECONDS
+        user = json.dumps(model_view(goal, trace, tool_calls, self._candidate_names), ensure_ascii=False)
+        # Environment overrides may shorten the call, but can never exceed Spec 09's 15s cap.
+        timeout = max(0.1, min(float(ai.get_settings().AI_AGENT_TIMEOUT_SECONDS), 15.0))
         json_mode = ai.get_settings().AI_AGENT_JSON_MODE
         try:
-            try:
-                return _parse(await ai._chat(SYSTEM_PROMPT, user, timeout=timeout, json_mode=json_mode))
-            except PlannerFallback:
-                # One retry of the same turn before falling back to the rules.
-                return _parse(await ai._chat(SYSTEM_PROMPT, user, timeout=timeout, json_mode=json_mode,
-                                             extra_user=JSON_ONLY_NUDGE))
+            return _parse(await ai._chat(SYSTEM_PROMPT, user, timeout=timeout, json_mode=json_mode))
         except PlannerFallback:
             raise
         except httpx.TimeoutException:
