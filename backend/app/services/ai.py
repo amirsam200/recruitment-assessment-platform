@@ -19,10 +19,16 @@ from .excel_export import EVENT_NAMES, EVENT_TIME_FORMAT, STATUS_LABELS, to_tehr
 SUPPORTED_INTENTS = {
     # Specific report intents must precede the generic count/status intent.
     "MOST_EVENTS": ["بیشترین رویداد", "بیشترین رخداد", "بیشترین تعداد رخداد", "بیشترین event", "most events", "event"],
-    "INCOMPLETE_RECORDINGS": ["ضبط", "رکورد ناقص", "incomplete recording", "recording"],
+    "INCOMPLETE_RECORDINGS": [
+        "ضبط ناقص", "ضبط‌های ناقص", "ضبط های ناقص", "ضبطها ناقص", "ضبط ها ناقص", "ضبط ناتمام",
+        "رکورد ناقص", "incomplete recording", "incomplete recordings",
+    ],
     "SCORE_STATS": ["میانگین نمره", "حداقل نمره", "حداکثر نمره", "average score", "mean score", "score"],
     "STATUS_COUNT": ["status", "وضعیت", "تعداد", "چند نفر", "چند آزمون"],
 }
+
+# Recording-only questions are not one of the four supported report intents.
+RECORDING_TERMS = ("ضبط", "رکورد", "recording")
 
 # Fixed user-facing texts (Spec 05)
 UNSUPPORTED_REASON = "خارج از گزارش‌های پشتیبانی‌شده"
@@ -42,8 +48,14 @@ _transport: httpx.AsyncBaseTransport | None = None
 
 def classify_intent(question: str) -> str | None:
     q = question.lower().replace("‌", "").strip()
+    has_incomplete_recording_intent = any(
+        phrase.lower().replace("‌", "") in q
+        for phrase in SUPPORTED_INTENTS["INCOMPLETE_RECORDINGS"]
+    )
+    if any(term in q for term in RECORDING_TERMS) and not has_incomplete_recording_intent:
+        return None
     for intent, phrases in SUPPORTED_INTENTS.items():
-        if any(p.lower() in q for p in phrases):
+        if any(p.lower().replace("‌", "") in q for p in phrases):
             return intent
     return None
 

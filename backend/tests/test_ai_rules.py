@@ -213,6 +213,16 @@ def test_status_count_intent_remains_available():
     assert ai.classify_intent("تعداد وضعیت‌ها") == "STATUS_COUNT"
 
 
+@pytest.mark.parametrize("question", ["تعداد ضبط‌ها", "وضعیت ضبط‌ها", "recording status"])
+def test_generic_recording_questions_are_not_misclassified(question):
+    assert ai.classify_intent(question) is None
+
+
+def test_incomplete_recording_intent_accepts_zwnj_and_plain_spacing():
+    assert ai.classify_intent("تعداد ضبط‌های ناقص") == "INCOMPLETE_RECORDINGS"
+    assert ai.classify_intent("تعداد ضبط های ناقص") == "INCOMPLETE_RECORDINGS"
+
+
 def test_unsupported_question(no_provider):
     out = run(ai.query_report(None, uuid4(), "برایم یک تحلیل آزاد از شخصیت داوطلب بده"))
     assert out["supported"] is False and out["result"] is None and out["answer"] is None
