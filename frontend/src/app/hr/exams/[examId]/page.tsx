@@ -385,7 +385,7 @@ export default function ExamDetailsPage() {
         {attemptsLoading ? <div className="exam-empty-state"><span className="hr-loading-dot" /><p className="muted">در حال دریافت تلاش‌ها...</p></div> :
           attemptsError ? null : attempts.length === 0 ? <div className="exam-empty-state"><span className="hr-empty-icon">◎</span><strong>{statusFilter || recordingFilter || decisionFilter ? "نتیجه‌ای با فیلترهای انتخاب‌شده پیدا نشد" : "هنوز تلاشی ثبت نشده است"}</strong><p className="muted">{statusFilter || recordingFilter || decisionFilter ? "فیلترها را تغییر دهید یا پاک کنید تا نتایج بیشتری ببینید." : "پس از شروع آزمون توسط داوطلبان، نتایج اینجا نمایش داده می‌شود."}</p></div> :
           <div className="exam-attempt-list">
-            {attempts.map(({attempt,candidate}, index) => (
+            {attempts.map(({attempt,candidate,decision}, index) => (
               <article key={attempt.id} className="exam-attempt-row">
                 <div className="exam-candidate-avatar" aria-label={`شماره ردیف ${index + 1}`}>{(index + 1).toLocaleString("fa-IR")}</div>
                 <div className="exam-candidate-info">
@@ -394,7 +394,7 @@ export default function ExamDetailsPage() {
                   <span>وضعیت تلاش: {({NOT_STARTED:"شروع‌نشده",IN_PROGRESS:"در حال انجام",SUBMITTED:"ارسال‌شده",TIMED_OUT:"پایان زمان",INTERRUPTED:"متوقف‌شده",CANCELLED:"لغوشده"} as Record<string,string>)[attempt.status] || attempt.status}</span>
                   <span>زمان شروع: {attempt.started_at ? new Date(attempt.started_at).toLocaleString("fa-IR", { timeZone: "Asia/Tehran" }) : "هنوز شروع نشده"}</span>
                   <span>وضعیت ضبط: {attempt.recording_status === "COMPLETE" ? "کامل" : attempt.recording_status ? "ناقص یا در حال ضبط" : "بدون ضبط"}</span>
-                  <span>تصمیم HR: {({ACCEPT:"پذیرفته‌شده",REJECT:"ردشده",NEEDS_REVIEW:"نیازمند بازبینی"} as Record<string,string>)[attempt.decision ?? ""] || "ثبت‌نشده"}</span>
+                  <span>تصمیم HR: {({ACCEPT:"پذیرفته‌شده",REJECT:"ردشده",NEEDS_REVIEW:"نیازمند بازبینی"} as Record<string,string>)[decision ?? ""] || "ثبت‌نشده"}</span>
                 </div>
                 <div className="exam-attempt-score"><span>امتیاز کسب‌شده</span><strong>{attempt.score ?? "ثبت‌نشده"} <small>/ {attempt.max_score ?? "؟"}</small></strong></div>
                 <button className="btn primary exam-review-button" onClick={() => router.push(`/hr/attempts/${attempt.id}`)}>مشاهده جزئیات <span aria-hidden="true">←</span></button>

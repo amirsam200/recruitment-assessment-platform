@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, ApiError } from "@/lib/api-client";
-import type { AttemptListItemOut, AttemptStatus } from "@/types/api";
+import type { AttemptListItemOut, AttemptStatus, HRDecisionValue } from "@/types/api";
 import type { Exam } from "@/types/hr";
 
 const statusLabels: Record<AttemptStatus, string> = {
@@ -13,6 +13,12 @@ const statusLabels: Record<AttemptStatus, string> = {
   TIMED_OUT: "اتمام زمان",
   INTERRUPTED: "قطع‌شده",
   CANCELLED: "لغوشده",
+};
+
+const decisionLabels: Record<HRDecisionValue, string> = {
+  ACCEPT: "پذیرفته‌شده",
+  REJECT: "ردشده",
+  NEEDS_REVIEW: "نیازمند بازبینی",
 };
 
 const recordingLabels: Record<string, string> = {
@@ -47,6 +53,7 @@ export default function HRAttemptsPage() {
   const [examFilter, setExamFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState<AttemptStatus | "">("");
   const [recordingFilter, setRecordingFilter] = useState<"COMPLETE" | "INCOMPLETE" | "">("");
+  const [decisionFilter, setDecisionFilter] = useState<HRDecisionValue | "UNSET" | "">("");
 
   const load = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -83,11 +90,13 @@ export default function HRAttemptsPage() {
 
   const filteredAttempts = useMemo(() => {
     const term = search.trim().toLocaleLowerCase();
-    return attempts.filter(({ attempt, candidate }) => {
+    return attempts.filter(({ attempt, candidate, decision }) => {
       if (examFilter && attempt.exam_id !== examFilter) return false;
       if (statusFilter && attempt.status !== statusFilter) return false;
       if (recordingFilter === "COMPLETE" && attempt.recording_status !== "COMPLETE") return false;
       if (recordingFilter === "INCOMPLETE" && attempt.recording_status === "COMPLETE") return false;
+      if (decisionFilter === "UNSET" && decision !== null) return false;
+      if (decisionFilter && decisionFilter !== "UNSET" && decision !== decisionFilter) return false;
       if (!term) return true;
 
       const haystack = [
@@ -99,7 +108,7 @@ export default function HRAttemptsPage() {
       ].join(" ").toLocaleLowerCase();
       return haystack.includes(term);
     });
-  }, [attempts, examFilter, examTitles, recordingFilter, search, statusFilter]);
+  }, [attempts, decisionFilter, examFilter, examTitles, recordingFilter, search, statusFilter]);
 
   return (
     <main className="hr-attempts-page stack">
@@ -157,6 +166,16 @@ export default function HRAttemptsPage() {
             </select>
           </label>
           <label className="candidate-entry-field">
+            <span>تصمیم منابع انسانی</span>
+            <select value={decisionFilter} onChange={event => setDecisionFilter(event.target.value as HRDecisionValue | "UNSET" | "")}>
+              <option value="">همه تصمیم‌ها</option>
+              <option value="UNSET">ثبت‌نشده</option>
+              <option value="ACCEPT">پذیرفته‌شده</option>
+              <option value="REJECT">ردشده</option>
+              <option value="NEEDS_REVIEW">نیازمند بازبینی</option>
+            </select>
+          </label>
+          <label className="candidate-entry-field">
             <span>وضعیت ضبط</span>
             <select value={recordingFilter} onChange={event => setRecordingFilter(event.target.value as "COMPLETE" | "INCOMPLETE" | "")}>
               <option value="">همه وضعیت‌ها</option>
@@ -165,12 +184,13 @@ export default function HRAttemptsPage() {
             </select>
           </label>
         </div>
-        {(search || examFilter || statusFilter || recordingFilter) && (
+        {(search || examFilter || statusFilter || recordingFilter || decisionFilter) && (
           <button className="btn secondary hr-attempts-clear" type="button" onClick={() => {
             setSearch("");
             setExamFilter("");
             setStatusFilter("");
             setRecordingFilter("");
+            setDecisionFilter("");
           }}>پاک‌کردن فیلترها</button>
         )}
       </section>
@@ -192,7 +212,7 @@ export default function HRAttemptsPage() {
           <div className="exam-empty-state"><span className="hr-empty-icon">⌕</span><strong>نتیجه‌ای با این فیلترها پیدا نشد</strong><p className="muted">فیلترها را تغییر دهید یا پاک کنید.</p></div>
         ) : (
           <div className="exam-attempt-list">
-            {filteredAttempts.map(({ attempt, candidate }, index) => (
+            {filteredAttempts.map(({ attempt, candidate, decision }, index) => (
               <article key={attempt.id} className="exam-attempt-row">
                 <div className="exam-candidate-avatar" aria-hidden="true">{(index + 1).toLocaleString("fa-IR")}</div>
                 <div className="exam-candidate-info">
@@ -202,6 +222,7 @@ export default function HRAttemptsPage() {
                   <span>وضعیت: {statusLabels[attempt.status]}</span>
                   <span>زمان شروع: {formatDate(attempt.started_at)}</span>
                   <span>وضعیت ضبط: {attempt.recording_status ? recordingLabels[attempt.recording_status] ?? attempt.recording_status : "بدون ضبط"}</span>
+                  <span>تصمیم HR: {decision ? decisionLabels[decision] : "ثبت‌نشده"}</span>
                 </div>
                 <div className="exam-attempt-score">
                   <span>امتیاز کسب‌شده</span>
