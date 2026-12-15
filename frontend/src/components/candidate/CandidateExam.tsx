@@ -66,6 +66,7 @@ export function CandidateExam({
   const [online, setOnline] = useState(true);
   const [sessionLost, setSessionLost] = useState(false);
   const wasInProgress = useRef(false);
+  const loadRequestSequence = useRef(0);
   const lastQuestionProgressAt = useRef(Date.now());
   const idleStartedAt = useRef<number | null>(null);
   const skipInFlight = useRef(false);
@@ -73,8 +74,10 @@ export function CandidateExam({
   useCameraPresenceMonitor(attemptId, recorder.cameraStream);
 
   const load = useCallback(async () => {
+    const requestId = ++loadRequestSequence.current;
     try {
       const result = await api.getAttempt(attemptId);
+      if (requestId !== loadRequestSequence.current) return;
       setState(result);
       if (result.attempt.deadline_at) {
         const deadline = new Date(result.attempt.deadline_at).getTime();
@@ -82,6 +85,7 @@ export function CandidateExam({
         setSecondsLeft(Math.max(0, Math.floor((pausedAt !== null ? deadline - pausedAt : deadline - Date.now()) / 1000)));
       }
     } catch (err) {
+      if (requestId !== loadRequestSequence.current) return;
       if (err instanceof ApiError && err.code === "SESSION_REPLACED") {
         setSessionLost(true);
         setError("این آزمون در مرورگر دیگری فعال شده است. برای جلوگیری از تداخل، این نشست متوقف شد.");
@@ -90,16 +94,18 @@ export function CandidateExam({
         setError(err instanceof ApiError ? err.message : "بازیابی آزمون انجام نشد.");
       }
     } finally {
-      setLoading(false);
+      if (requestId === loadRequestSequence.current) setLoading(false);
     }
   }, [attemptId, recorder.stopAndCompleteAll]);
 
   useEffect(() => { setOnline(navigator.onLine); void load(); }, [load]);
 
   useEffect(() => {
-    const poll = window.setInterval(() => { if (!sessionLost) void load(); }, 5000);
+    const poll = window.setInterval(() => {
+      if (!sessionLost && !saving && !submitting && state?.attempt.status === "IN_PROGRESS") void load();
+    }, 5000);
     return () => window.clearInterval(poll);
-  }, [load]);
+  }, [load, sessionLost, saving, submitting, state?.attempt.status]);
 
   useEffect(() => {
     const handleOnline = () => { setOnline(true); void api.createEvent(attemptId, "NETWORK_ONLINE").catch(() => undefined); };
@@ -231,6 +237,7 @@ export function CandidateExam({
       setError("تا زمان فعال‌شدن هر دو ضبط دوربین و صفحه‌نمایش، امکان ثبت پاسخ وجود ندارد.");
       return;
     }
+    loadRequestSequence.current += 1;
     setError("");
     setSaving(true);
     try {
@@ -260,6 +267,7 @@ export function CandidateExam({
       return;
     }
     if (!window.confirm("این سؤال بدون پاسخ ثبت می‌شود. می‌توانید به سؤال بعدی بروید. ادامه می‌دهید؟")) return;
+    loadRequestSequence.current += 1;
     skipInFlight.current = true;
     setSaving(true);
     setError("");
@@ -283,6 +291,7 @@ export function CandidateExam({
       ? `تعداد ${unanswered} سؤال بی‌پاسخ باقی می‌ماند و برای آن‌ها صفر ثبت می‌شود. آیا از ثبت نهایی آزمون مطمئن هستید؟`
       : "آیا از ثبت نهایی آزمون مطمئن هستید؟ بعد از ثبت امکان ادامه آزمون وجود ندارد.";
     if (!window.confirm(confirmation)) return;
+    loadRequestSequence.current += 1;
     setSubmitting(true);
     setError("");
     try {
@@ -292,6 +301,7 @@ export function CandidateExam({
       setState((old) => old ? { ...old, attempt: { ...old.attempt, status: result.status, finished_at: result.finished_at } } : old);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "ثبت نهایی آزمون انجام نشد.");
+      void load();
     } finally {
       setSubmitting(false);
     }
