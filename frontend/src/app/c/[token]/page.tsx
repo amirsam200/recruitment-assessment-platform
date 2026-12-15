@@ -8,7 +8,10 @@ import { BrandLogo } from "@/components/brand-logo";
 import { checkSupportedBrowser } from "@/lib/browser";
 import type { CandidateLinkPublicOut } from "@/types/api";
 
-const CONSENT_VERSION = process.env.NEXT_PUBLIC_CONSENT_VERSION ?? "v2";
+// Bump together with backend CONSENT_VERSION whenever the consent text changes.
+const CONSENT_VERSION = process.env.NEXT_PUBLIC_CONSENT_VERSION ?? "v3";
+// FR-15: exact PRD consent text.
+const PRD_CONSENT_TEXT = "این آزمون برای ارزیابی جذب کارآموز است. پس از شروع، تصویر دوربین و محتوای صفحه‌نمایش شما ضبط می‌شود. میکروفون ضبط نمی‌شود. ضبط فقط برای بازبینی منابع انسانی سازمان است و به‌معنی اعلام تقلب نیست. فایل ضبط، پاسخ‌ها و اطلاعات تماسی شما ۹۰ روز پس از پایان بازه آزمون حذف می‌شود. با ادامه، این ضبط را می‌پذیرید.";
 
 type Step = "identity" | "consent" | "preflight";
 
@@ -172,6 +175,7 @@ export default function CandidateLinkPage({ params }: { params: Promise<{ token:
         {!browserUnsupported && info?.valid && step === "consent" && (
           <div className="stack">
             <h2>۲. رضایت و اطلاع‌رسانی</h2>
+            <p className="candidate-consent-text">{PRD_CONSENT_TEXT}</p>
             <div className="candidate-exam-summary">
               <strong>قبل از شروع آزمون:</strong>
               <ul>

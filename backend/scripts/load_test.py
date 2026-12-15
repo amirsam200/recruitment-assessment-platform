@@ -42,6 +42,11 @@ QUESTIONS = 5
 CHUNK = b"\x1a\x45\xdf\xa3" + bytes(2048)  # fake webm bytes (EBML magic + padding)
 
 
+def consent_version() -> str:
+    # Must match the server: its .env override, else the app default.
+    return dotenv_values(ROOT / ".env").get("CONSENT_VERSION") or "v3"
+
+
 def now() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -148,7 +153,7 @@ async def enter(stats: Stats, c: httpx.AsyncClient, token: str, email: str, pref
     r = await stats.call(c, "POST", f"/candidate-links/{token}/verify", prefix + "verify", json={"email": email})
     r.raise_for_status()
     r = await stats.call(c, "POST", f"/candidate-links/{token}/consent", prefix + "consent",
-                         json={"accepted": True, "consent_version": "v2"})
+                         json={"accepted": True, "consent_version": consent_version()})
     r.raise_for_status()
     r = await stats.call(c, "POST", f"/candidate-links/{token}/start", prefix + "start", json={
         "preflight": {"browser_supported": True, "camera_granted": True, "screen_granted": True}})
