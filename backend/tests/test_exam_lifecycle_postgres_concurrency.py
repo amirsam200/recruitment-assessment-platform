@@ -17,7 +17,7 @@ from app.api.routes import hr_review as hr_review_routes
 from app.db import Base
 from app.enums import AttemptStatus, EventType, ExamStatus, HRDecisionValue, RecordingStatus, RecordingType
 from app.models import Answer, Attempt, AttemptQuestion, Candidate, CandidateLink, Event, Exam, HRDecision, HRUser, Option, Organization, Question, Recording
-from app.schemas import PreflightRequest, StartAttemptRequest
+from app.schemas import HRDecisionRequest, PreflightRequest, StartAttemptRequest
 from app.security import hash_token
 from app.services import retention
 
@@ -784,6 +784,85 @@ def test_postgres_expired_recording_pause_becomes_interrupted_before_hr_filter()
                 assert len(interrupted) == 1
                 assert interrupted[0].attempt.status == AttemptStatus.INTERRUPTED
                 assert interrupted[0].attempt.recording_status == RecordingStatus.INCOMPLETE
+        finally:
+            await engine.dispose()
+
+    asyncio.run(scenario())
+
+
+def test_postgres_concurrent_hr_decisions_after_expiry_commit_are_serialized(monkeypatch):
+    async def scenario():
+        engine = create_async_engine(DATABASE_URL, pool_size=5, max_overflow=0)
+        session_factory = async_sessionmaker(engine, expire_on_commit=False)
+        try:
+            async with engine.begin() as conn:
+                await conn.run_sync(Base.metadata.drop_all)
+                await conn.run_sync(Base.metadata.create_all)
+
+            exam_id, user_id, _, attempt_id = await _seed(session_factory)
+            now = datetime.now(timezone.utc)
+            async with session_factory() as db:
+                attempt = await db.get(Attempt, attempt_id)
+                attempt.status = AttemptStatus.IN_PROGRESS
+                attempt.started_at = now - timedelta(minutes=26)
+                attempt.deadline_at = now - timedelta(seconds=1)
+                second_user = HRUser(
+                    username=f"race-second-hr-{uuid4()}",
+                    password_hash="not-used",
+                    name="Second Race Reviewer",
+                )
+                db.add(second_user)
+                await db.commit()
+                second_user_id = second_user.id
+
+            original_expire = hr_review_routes.expire_if_needed
+            arrivals = 0
+            both_expiry_checks_complete = asyncio.Event()
+            arrivals_lock = asyncio.Lock()
+
+            async def expire_then_synchronize(db, attempt, *, now=None):
+                nonlocal arrivals
+                result = await original_expire(db, attempt, now=now)
+                async with arrivals_lock:
+                    arrivals += 1
+                    if arrivals == 2:
+                        both_expiry_checks_complete.set()
+                await asyncio.wait_for(both_expiry_checks_complete.wait(), timeout=10)
+                return result
+
+            # Both requests pass expiry handling before either takes the final
+            # decision lock. The first expiry call commits TIMED_OUT, deliberately
+            # exercising the lock-release window that the endpoint must handle.
+            monkeypatch.setattr(hr_review_routes, "expire_if_needed", expire_then_synchronize)
+
+            async def decide(reviewer_id, value):
+                async with session_factory() as db:
+                    reviewer = await db.get(HRUser, reviewer_id)
+                    return await hr_review_routes.set_decision(
+                        attempt_id=attempt_id,
+                        payload=HRDecisionRequest(decision=value),
+                        user=reviewer,
+                        db=db,
+                    )
+
+            first, second = await asyncio.wait_for(
+                asyncio.gather(
+                    decide(user_id, HRDecisionValue.ACCEPT),
+                    decide(second_user_id, HRDecisionValue.REJECT),
+                ),
+                timeout=20,
+            )
+
+            async with session_factory() as db:
+                persisted_attempt = await db.get(Attempt, attempt_id)
+                decisions = list((await db.scalars(
+                    select(HRDecision).where(HRDecision.attempt_id == attempt_id)
+                )).all())
+                assert persisted_attempt.status == AttemptStatus.TIMED_OUT
+                assert len(decisions) == 1
+                assert decisions[0].decision in {HRDecisionValue.ACCEPT, HRDecisionValue.REJECT}
+                assert first.decision in {HRDecisionValue.ACCEPT, HRDecisionValue.REJECT}
+                assert second.decision in {HRDecisionValue.ACCEPT, HRDecisionValue.REJECT}
         finally:
             await engine.dispose()
 

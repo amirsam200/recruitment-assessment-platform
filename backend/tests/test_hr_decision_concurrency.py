@@ -22,7 +22,12 @@ class _DecisionSession:
     def __init__(self, attempt):
         self.attempt = attempt
         self.statement = None
+        self.ownership_statement = None
         self.added = []
+
+    async def scalar(self, statement):
+        self.ownership_statement = statement
+        return self.attempt
 
     async def execute(self, statement):
         self.statement = statement
@@ -54,8 +59,10 @@ def test_first_hr_decision_locks_attempt_row_before_checking_existing_decision(m
         db=session,
     ))
 
-    sql = str(session.statement.compile(dialect=postgresql.dialect()))
-    assert "FOR UPDATE OF attempts" in sql
+    ownership_sql = str(session.ownership_statement.compile(dialect=postgresql.dialect()))
+    decision_sql = str(session.statement.compile(dialect=postgresql.dialect()))
+    assert "organization_id" in ownership_sql
+    assert "FOR UPDATE OF attempts" in decision_sql
     assert len(session.added) == 1
     assert session.added[0].attempt_id == attempt.id
     assert session.added[0].decision == HRDecisionValue.ACCEPT

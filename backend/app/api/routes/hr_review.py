@@ -157,19 +157,30 @@ async def set_decision(
     user: HRUser = Depends(get_current_hr),
     db: AsyncSession = Depends(get_db),
 ):
-    # Serialize first-time decisions for this attempt. Without a row lock, two HR
-    # users can both observe no decision and race to insert the unique attempt_id.
+    # Check tenant ownership before expiry handling, which may commit.
+    owned_attempt = await db.scalar(
+        select(Attempt)
+        .join(Exam, Exam.id == Attempt.exam_id)
+        .where(Attempt.id == attempt_id, Exam.organization_id == user.organization_id)
+    )
+    if not owned_attempt:
+        raise api_error("ATTEMPT_NOT_FOUND", "Attempt not found.", status.HTTP_404_NOT_FOUND)
+
+    # Expiry handling can commit and release row locks. Run it before taking the
+    # final decision lock, then reload the decision under that lock.
+    await expire_if_needed(db, owned_attempt)
+
     result = await db.execute(
         select(Attempt)
         .join(Exam, Exam.id == Attempt.exam_id)
         .where(Attempt.id == attempt_id, Exam.organization_id == user.organization_id)
         .options(selectinload(Attempt.decision))
+        .execution_options(populate_existing=True)
         .with_for_update(of=Attempt)
     )
     attempt = result.scalar_one_or_none()
     if not attempt:
         raise api_error("ATTEMPT_NOT_FOUND", "Attempt not found.", status.HTTP_404_NOT_FOUND)
-    await expire_if_needed(db, attempt)
     if attempt.status not in {AttemptStatus.SUBMITTED, AttemptStatus.TIMED_OUT, AttemptStatus.INTERRUPTED}:
         raise api_error("DECISION_NOT_ALLOWED", "HR decision is only allowed after submission, timeout, or interruption.")
     decision = attempt.decision
