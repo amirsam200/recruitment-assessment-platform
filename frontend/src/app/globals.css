@@ -925,3 +925,71 @@ a { color: inherit; }
 :root[data-theme="dark"] .attempt-recording-unavailable { color: var(--muted); }
 :root[data-theme="dark"] .hr-report-scope select,
 :root[data-theme="dark"] .hr-report-query textarea { background: #141b24; color: var(--text); }
+
+
+/* HR workspace refinement: selectable parent navigation and complete dark surfaces */
+.hr-nav-parent-row { display: grid; grid-template-columns: minmax(0, 1fr) 34px; gap: 4px; align-items: center; }
+.hr-nav-parent-row .hr-nav-group-toggle { min-width: 0; }
+.hr-nav-group-toggle.active { background: var(--primary-soft); color: var(--primary-dark); }
+.hr-nav-expand { width: 34px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font-size: 16px; transition: background .16s ease, transform .16s ease; }
+.hr-nav-expand:hover { background: var(--surface-soft); color: var(--text); }
+.hr-nav-expand[aria-expanded="true"] { transform: rotate(180deg); }
+.hr-nav-parent-row .hr-nav-group-toggle.active .hr-nav-icon { background: var(--primary-soft); color: var(--primary-dark); }
+
+:root[data-theme="dark"] {
+  --surface-muted: #222c38;
+  --surface-raised: #263241;
+}
+:root[data-theme="dark"] .hr-nav-parent-row .hr-nav-group-toggle.active,
+:root[data-theme="dark"] .hr-nav-expand:hover { background: var(--primary-soft); color: var(--primary-dark); }
+:root[data-theme="dark"] .hr-nav-parent-row .hr-nav-group-toggle.active .hr-nav-icon { background: #49303a; color: var(--primary-dark); }
+:root[data-theme="dark"] .hr-stat-card,
+:root[data-theme="dark"] .exam-question-card,
+:root[data-theme="dark"] .exam-attempt-row,
+:root[data-theme="dark"] .candidate-link-actions input,
+:root[data-theme="dark"] .candidate-row,
+:root[data-theme="dark"] .attempt-metric-card,
+:root[data-theme="dark"] .attempt-question-card,
+:root[data-theme="dark"] .attempt-recording-card,
+:root[data-theme="dark"] .candidate-entry-card,
+:root[data-theme="dark"] .candidate-exam-panel,
+:root[data-theme="dark"] .candidate-exam-statusbar,
+:root[data-theme="dark"] .candidate-portal-label,
+:root[data-theme="dark"] .admin-form-step,
+:root[data-theme="dark"] .hr-report-scope,
+:root[data-theme="dark"] .hr-report-quick,
+:root[data-theme="dark"] .hr-report-query,
+:root[data-theme="dark"] .hr-report-result,
+:root[data-theme="dark"] .jalali-calendar,
+:root[data-theme="dark"] .candidate-answer-option {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--border);
+}
+:root[data-theme="dark"] .candidate-link-actions input,
+:root[data-theme="dark"] .hr-report-scope select,
+:root[data-theme="dark"] .hr-report-query textarea { background: #141b24; color: var(--text); border-color: var(--border); }
+:root[data-theme="dark"] .candidate-answer-option:hover:not(:disabled) { background: #252f3c; color: var(--text); }
+:root[data-theme="dark"] .candidate-answer-option.selected { background: #39232c; color: var(--text); border-color: var(--primary); }
+:root[data-theme="dark"] .attempt-recording-unavailable { background: #302b22; color: var(--warning); border-color: #66512e; }
+:root[data-theme="dark"] .attempt-recording-unavailable > span { background: #4a3c27; color: var(--warning); }
+:root[data-theme="dark"] .attempt-status-badge.warn { background: #3a3020; color: var(--warning); }
+:root[data-theme="dark"] .attempt-answer-state.incorrect,
+:root[data-theme="dark"] .attempt-decision-current.reject,
+:root[data-theme="dark"] .attempt-decision-button.reject { background: #40272d; color: #ff9aa7; border-color: #68414a; }
+:root[data-theme="dark"] .attempt-option.chosen:not(.right) { background: #302833; color: var(--text); border-color: #6a4657; }
+:root[data-theme="dark"] .attempt-option.right { background: #1b3831; color: var(--text); border-color: #2e6958; }
+:root[data-theme="dark"] .attempt-event-marker { background: var(--surface); }
+:root[data-theme="dark"] .hr-report-error { background: #3a2429; color: #ff9aa7; border-color: #65404a; }
+:root[data-theme="dark"] .hr-report-quick:hover { background: #252f3c; border-color: var(--accent); }
+:root[data-theme="dark"] .dashboard-table th { background: #222c38; color: var(--muted); }
+:root[data-theme="dark"] .dashboard-table td { border-color: var(--border); }
+:root[data-theme="dark"] .dashboard-table tbody tr:hover { background: #222c38; }
+:root[data-theme="dark"] .hr-topbar { background: var(--surface); color: var(--text); }
+:root[data-theme="dark"] .login-card { background: var(--surface); color: var(--text); }
+:root[data-theme="dark"] .login-page { background: radial-gradient(circle at 15% 15%, rgba(56,196,186,.08), transparent 28%), radial-gradient(circle at 88% 82%, rgba(255,82,109,.08), transparent 26%), var(--bg); }
+:root[data-theme="dark"] .option-index { background: #2a3543; color: var(--accent-dark); }
+:root[data-theme="dark"] .pill.bad { background: #40272d; color: #ff9aa7; border-color: #68414a; }
+:root[data-theme="dark"] .pill.ok { background: #1c382f; color: #70d7ae; border-color: #315a49; }
+:root[data-theme="dark"] .pill { border: 1px solid var(--border); }
+:root[data-theme="dark"] .candidate-bank-success { background: #1c382f; color: #70d7ae; }

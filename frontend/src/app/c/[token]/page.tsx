@@ -8,7 +8,7 @@ import { BrandLogo } from "@/components/brand-logo";
 import { checkSupportedBrowser } from "@/lib/browser";
 import type { CandidateLinkPublicOut } from "@/types/api";
 
-const CONSENT_VERSION = process.env.NEXT_PUBLIC_CONSENT_VERSION ?? "v1";
+const CONSENT_VERSION = process.env.NEXT_PUBLIC_CONSENT_VERSION ?? "v2";
 
 type Step = "identity" | "consent" | "preflight";
 
@@ -51,7 +51,9 @@ export default function CandidateLinkPage({ params }: { params: Promise<{ token:
               const existing = await api.getAttempt(savedAttemptId);
               if (existing.attempt.status === "IN_PROGRESS") {
                 setStartedAttemptId(savedAttemptId);
-                setStep("preflight");
+                // A changed consent version requires the candidate to review
+                // the updated local camera-analysis disclosure before resuming.
+                setStep(existing.attempt.consent_version === CONSENT_VERSION ? "preflight" : "consent");
               } else {
                 sessionStorage.removeItem("okala_attempt_id");
               }
@@ -174,6 +176,9 @@ export default function CandidateLinkPage({ params }: { params: Promise<{ token:
               <strong>قبل از شروع آزمون:</strong>
               <ul>
                 <li>دوربین و صفحه‌نمایش شما برای مدت آزمون ضبط می‌شود.</li>
+                <li>تصویر دوربین در مرورگر شما فقط برای تشخیص محلی حضور یا نبود انسان در کادر تحلیل می‌شود.</li>
+                <li>فریم‌های موقتی تحلیل، جدا از ویدئوی ضبط‌شده، به سرور ارسال یا ذخیره نمی‌شوند؛ فقط رخداد، زمان و چند شاخص فنی غیرتصویری محدود ثبت می‌شود.</li>
+                <li>این قابلیت هویت فرد را تشخیص نمی‌دهد و عدم تشخیص انسان یا احتمال پوشیدگی تصویر به‌تنهایی اثبات تخلف نیست.</li>
                 <li>میکروفون شما درخواست نمی‌شود و صدای محیط ضبط نمی‌شود.</li>
                 <li>رویدادهای قابل تشخیص توسط مرورگر، مانند خروج از تب، ثبت می‌شوند.</li>
                 <li>رویدادها صرفاً سیگنال بررسی هستند و به‌تنهایی اثبات تقلب محسوب نمی‌شوند.</li>
@@ -182,7 +187,7 @@ export default function CandidateLinkPage({ params }: { params: Promise<{ token:
             </div>
             <label className="field" style={{ gridTemplateColumns: "auto 1fr", alignItems: "start" }}>
               <input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} />
-              <span>موارد بالا را خواندم و با ضبط دوربین و صفحه‌نمایش موافقم.</span>
+              <span>موارد بالا را خواندم و با ضبط دوربین و صفحه‌نمایش و تحلیل محلی حضور انسان در تصویر موافقم.</span>
             </label>
             <button className="btn primary candidate-entry-primary" disabled={working || !accepted} onClick={acceptConsent}>
               ادامه

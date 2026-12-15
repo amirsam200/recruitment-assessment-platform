@@ -22,7 +22,9 @@ export type EventType =
   | "NETWORK_OFFLINE"
   | "NETWORK_ONLINE"
   | "REENTERED"
-  | "CONCURRENT_SESSION_BLOCKED";
+  | "CONCURRENT_SESSION_BLOCKED"
+  | "PERSON_NOT_DETECTED"
+  | "PERSON_DETECTED";
 
 export interface CandidateLinkPublicOut {
   valid: boolean;
@@ -56,6 +58,7 @@ export interface CandidateAttemptOut {
   paused_at: string | null;
   finished_at: string | null;
   current_question_index: number;
+  consent_version: string | null;
 }
 
 export interface OptionOut {

@@ -509,6 +509,7 @@ class CandidateAttemptOut(APIModel):
     paused_at: datetime | None = None
     finished_at: datetime | None
     current_question_index: int
+    consent_version: str | None = None
 
 
 class AttemptOut(APIModel):

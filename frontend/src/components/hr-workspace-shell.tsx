@@ -21,8 +21,9 @@ export function HrWorkspaceShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const syncLocation = () => {
-      setCurrentHash(window.location.hash);
-      if (window.location.hash === "#exams") setActiveSection("exams");
+      const hash = window.location.hash;
+      setCurrentHash(hash);
+      if (window.location.pathname === "/hr" && hash === "#exams") setActiveSection("exams");
       else if (window.location.pathname === "/hr") setActiveSection("overview");
     };
     syncLocation();
@@ -102,34 +103,43 @@ export function HrWorkspaceShell({ children }: { children: React.ReactNode }) {
           </button>
 
           <div className="hr-nav-group">
-            <button type="button" className={questionBankPage ? "hr-nav-group-toggle expanded" : "hr-nav-group-toggle"} aria-expanded={!!expandedGroups.questions} onClick={() => toggleGroup("questions")}>
-              <span className="hr-nav-icon">▦</span><span>بانک سؤالات</span><span className="hr-nav-chevron">⌄</span>
-            </button>
+            <div className="hr-nav-parent-row">
+              <button type="button" className={questionBankPage ? "hr-nav-group-toggle expanded active" : "hr-nav-group-toggle"} onClick={() => { setExpandedGroups(current => ({ ...current, questions: true })); router.push("/hr/question-bank#bank-create"); }}>
+                <span className="hr-nav-icon">▦</span><span>بانک سؤالات</span>
+              </button>
+              <button type="button" className="hr-nav-expand" aria-label="باز یا بسته کردن زیرمنوی بانک سؤالات" aria-expanded={!!expandedGroups.questions} onClick={() => toggleGroup("questions")}>⌄</button>
+            </div>
             {expandedGroups.questions && (
               <div className="hr-nav-submenu">
-                <Link href="/hr/question-bank#bank-create" className={questionBankPage && currentHash === "#bank-create" ? "hr-nav-sublink active" : "hr-nav-sublink"}>افزودن سؤال</Link>
-                <Link href="/hr/question-bank#bank-categories" className={questionBankPage && currentHash === "#bank-categories" ? "hr-nav-sublink active" : "hr-nav-sublink"}>دسته‌بندی‌ها</Link>
-                <Link href="/hr/question-bank#bank-list" className={questionBankPage && (!currentHash || currentHash === "#bank-list") ? "hr-nav-sublink active" : "hr-nav-sublink"}>فهرست بانک</Link>
+                <Link href="/hr/question-bank#bank-create" onClick={() => setCurrentHash("#bank-create")} className={questionBankPage && currentHash === "#bank-create" ? "hr-nav-sublink active" : "hr-nav-sublink"}>افزودن سؤال</Link>
+                <Link href="/hr/question-bank#bank-categories" onClick={() => setCurrentHash("#bank-categories")} className={questionBankPage && currentHash === "#bank-categories" ? "hr-nav-sublink active" : "hr-nav-sublink"}>دسته‌بندی‌ها</Link>
+                <Link href="/hr/question-bank#bank-list" onClick={() => setCurrentHash("#bank-list")} className={questionBankPage && (!currentHash || currentHash === "#bank-list") ? "hr-nav-sublink active" : "hr-nav-sublink"}>فهرست بانک</Link>
               </div>
             )}
           </div>
 
           <div className="hr-nav-group">
-            <button type="button" className={candidateBankPage ? "hr-nav-group-toggle expanded" : "hr-nav-group-toggle"} aria-expanded={!!expandedGroups.candidates} onClick={() => toggleGroup("candidates")}>
-              <span className="hr-nav-icon">♙</span><span>بانک داوطلبان</span><span className="hr-nav-chevron">⌄</span>
-            </button>
+            <div className="hr-nav-parent-row">
+              <button type="button" className={candidateBankPage ? "hr-nav-group-toggle expanded active" : "hr-nav-group-toggle"} onClick={() => { setExpandedGroups(current => ({ ...current, candidates: true })); router.push("/hr/candidate-bank#candidate-create"); }}>
+                <span className="hr-nav-icon">♙</span><span>بانک داوطلبان</span>
+              </button>
+              <button type="button" className="hr-nav-expand" aria-label="باز یا بسته کردن زیرمنوی بانک داوطلبان" aria-expanded={!!expandedGroups.candidates} onClick={() => toggleGroup("candidates")}>⌄</button>
+            </div>
             {expandedGroups.candidates && (
               <div className="hr-nav-submenu">
-                <Link href="/hr/candidate-bank#candidate-create" className={candidateBankPage && currentHash === "#candidate-create" ? "hr-nav-sublink active" : "hr-nav-sublink"}>ثبت داوطلب</Link>
-                <Link href="/hr/candidate-bank#candidate-list" className={candidateBankPage && (!currentHash || currentHash === "#candidate-list") ? "hr-nav-sublink active" : "hr-nav-sublink"}>فهرست داوطلبان</Link>
+                <Link href="/hr/candidate-bank#candidate-create" onClick={() => setCurrentHash("#candidate-create")} className={candidateBankPage && currentHash === "#candidate-create" ? "hr-nav-sublink active" : "hr-nav-sublink"}>ثبت داوطلب</Link>
+                <Link href="/hr/candidate-bank#candidate-list" onClick={() => setCurrentHash("#candidate-list")} className={candidateBankPage && (!currentHash || currentHash === "#candidate-list") ? "hr-nav-sublink active" : "hr-nav-sublink"}>فهرست داوطلبان</Link>
               </div>
             )}
           </div>
 
           <div className="hr-nav-group">
-            <button type="button" className={examsGroupActive ? "hr-nav-group-toggle expanded" : "hr-nav-group-toggle"} aria-expanded={!!expandedGroups.exams} onClick={() => toggleGroup("exams")}>
-              <span className="hr-nav-icon">▤</span><span>مدیریت آزمون‌ها</span><span className="hr-nav-chevron">⌄</span>
-            </button>
+            <div className="hr-nav-parent-row">
+              <button type="button" className={examsGroupActive ? "hr-nav-group-toggle expanded active" : "hr-nav-group-toggle"} onClick={() => { setExpandedGroups(current => ({ ...current, exams: true })); router.push("/hr/exams/new"); }}>
+                <span className="hr-nav-icon">▤</span><span>مدیریت آزمون‌ها</span>
+              </button>
+              <button type="button" className="hr-nav-expand" aria-label="باز یا بسته کردن زیرمنوی مدیریت آزمون‌ها" aria-expanded={!!expandedGroups.exams} onClick={() => toggleGroup("exams")}>⌄</button>
+            </div>
             {expandedGroups.exams && (
               <div className="hr-nav-submenu">
                 <Link href="/hr#exams" onClick={() => setActiveSection("exams")} className={examListActive ? "hr-nav-sublink active" : "hr-nav-sublink"}>فهرست آزمون‌ها</Link>

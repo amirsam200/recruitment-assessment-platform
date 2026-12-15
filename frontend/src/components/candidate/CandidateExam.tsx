@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, getImageUrl } from "@/lib/api-client";
 import { useAttemptRecorder } from "@/components/candidate/useAttemptRecorder";
+import { useCameraPresenceMonitor } from "@/components/candidate/useCameraPresenceMonitor";
 import { BrandLogo } from "@/components/brand-logo";
 import type { AttemptStateOut } from "@/types/api";
 
@@ -34,6 +35,7 @@ export function CandidateExam({
   const idleStartedAt = useRef<number | null>(null);
   const skipInFlight = useRef(false);
   const recorder = useAttemptRecorder(attemptId, state?.attempt.status === "IN_PROGRESS", initialStreams);
+  useCameraPresenceMonitor(attemptId, recorder.cameraStream);
 
   const load = useCallback(async () => {
     try {

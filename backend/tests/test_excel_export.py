@@ -361,6 +361,8 @@ EXPECTED_EVENT_NAMES = {
     EventType.CUT: "CutAttempt",
     EventType.IDLE_ENDED: "IdleEnded",
     EventType.FULLSCREEN_EXIT: "FullscreenExit",
+    EventType.PERSON_NOT_DETECTED: "PersonNotDetected",
+    EventType.PERSON_DETECTED: "PersonDetected",
 }
 
 

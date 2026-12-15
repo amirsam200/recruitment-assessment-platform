@@ -148,7 +148,7 @@ async def enter(stats: Stats, c: httpx.AsyncClient, token: str, email: str, pref
     r = await stats.call(c, "POST", f"/candidate-links/{token}/verify", prefix + "verify", json={"email": email})
     r.raise_for_status()
     r = await stats.call(c, "POST", f"/candidate-links/{token}/consent", prefix + "consent",
-                         json={"accepted": True, "consent_version": "v1"})
+                         json={"accepted": True, "consent_version": "v2"})
     r.raise_for_status()
     r = await stats.call(c, "POST", f"/candidate-links/{token}/start", prefix + "start", json={
         "preflight": {"browser_supported": True, "camera_granted": True, "screen_granted": True}})

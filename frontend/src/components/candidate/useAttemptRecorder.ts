@@ -26,6 +26,7 @@ type RecordingSession = {
 
 export function useAttemptRecorder(attemptId: string, enabled: boolean, initialStreams?: StreamPair | null) {
   const [state, setState] = useState<RecorderState>({ cameraId: null, screenId: null, cameraActive: false, screenActive: false });
+  const [cameraStream, setCameraStream] = useState<MediaStream | null>(initialStreams?.camera ?? null);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [resuming, setResuming] = useState<Record<RecordingType, boolean>>({ CAMERA: false, SCREEN: false });
@@ -36,6 +37,7 @@ export function useAttemptRecorder(attemptId: string, enabled: boolean, initialS
   const interruptionStarted = useRef<Record<RecordingType, number | null>>({ CAMERA: null, SCREEN: null });
   const pendingInterruptionEvents = useRef<Record<RecordingType, EventType | null>>({ CAMERA: null, SCREEN: null });
   const initialStreamsStarted = useRef(false);
+  const unmountFinalizer = useRef<number | null>(null);
 
   const flushSession = useCallback(async (type: RecordingType, session: RecordingSession): Promise<void> => {
     if (session.uploading) {
@@ -151,6 +153,7 @@ export function useAttemptRecorder(attemptId: string, enabled: boolean, initialS
       finishing: null,
     };
     sessions.current[type] = session;
+    if (type === "CAMERA") setCameraStream(stream);
 
     recorder.addEventListener("dataavailable", (event) => {
       if (event.data.size > 0) {
@@ -182,6 +185,7 @@ export function useAttemptRecorder(attemptId: string, enabled: boolean, initialS
       setNotice(`${type === "SCREEN" ? "اشتراک‌گذاری صفحه" : "دوربین"} متوقف شد. حداکثر ۱۲۰ ثانیه برای بازگشت فرصت دارید.`);
       const interruptionEvent: EventType = type === "SCREEN" ? "SCREEN_INTERRUPTED" : "CAMERA_INTERRUPTED";
       pendingInterruptionEvents.current[type] = interruptionEvent;
+      if (type === "CAMERA") setCameraStream(null);
       void logEvent(interruptionEvent).then((saved) => {
         if (saved && pendingInterruptionEvents.current[type] === interruptionEvent) {
           pendingInterruptionEvents.current[type] = null;
@@ -283,15 +287,54 @@ export function useAttemptRecorder(attemptId: string, enabled: boolean, initialS
   }, [enabled, initialStreams, startWithStreams]);
 
   useEffect(() => {
-    return () => {
+    // React Strict Mode replays effect setup/cleanup once in development.
+    // Cancel a deferred unmount finalizer when the effect is immediately set
+    // up again, so the replay cannot stop freshly acquired camera/screen tracks.
+    if (unmountFinalizer.current !== null) {
+      window.clearTimeout(unmountFinalizer.current);
+      unmountFinalizer.current = null;
+    }
+
+    // pagehide fires for refresh, tab close and full-document navigation.
+    // Reuse the normal finalizer so the final dataavailable event is drained
+    // and a segment is marked COMPLETE only after every queued chunk is stored.
+    const finalizeOnExit = () => {
+      const pending: Promise<void>[] = [];
       for (const type of ["CAMERA", "SCREEN"] as RecordingType[]) {
         const session = sessions.current[type];
-        if (session && session.recorder.state !== "inactive") session.recorder.stop();
+        if (session) {
+          pending.push(finishSession(type, session).catch(() => undefined));
+        } else {
+          pending.push(...[...finishing.current[type]].map((task) => task.catch(() => undefined)));
+        }
       }
-      streams.current?.camera.getTracks().forEach((track) => track.stop());
-      streams.current?.screen.getTracks().forEach((track) => track.stop());
+      void Promise.all(pending).finally(() => {
+        const activeStreams = streams.current;
+        activeStreams?.camera.getTracks().forEach((track) => track.stop());
+        activeStreams?.screen.getTracks().forEach((track) => track.stop());
+        streams.current = null;
+        setCameraStream(null);
+      });
     };
-  }, []);
+
+    // Start the same idempotent finalization as early as the browser signals
+    // a document unload. pagehide remains as a fallback for lifecycle paths
+    // where beforeunload is not dispatched.
+    window.addEventListener("beforeunload", finalizeOnExit);
+    window.addEventListener("pagehide", finalizeOnExit);
+    return () => {
+      window.removeEventListener("beforeunload", finalizeOnExit);
+      window.removeEventListener("pagehide", finalizeOnExit);
+      // Defer in-app unmount cleanup by one task. Strict Mode immediately
+      // re-runs effect setup after its development-only cleanup; that setup
+      // cancels this timer. A real unmount has no subsequent setup, so capture
+      // is finalized on the next task. pagehide/beforeunload remain immediate.
+      unmountFinalizer.current = window.setTimeout(() => {
+        unmountFinalizer.current = null;
+        finalizeOnExit();
+      }, 0);
+    };
+  }, [finishSession]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -325,9 +368,10 @@ export function useAttemptRecorder(attemptId: string, enabled: boolean, initialS
       streams.current?.camera.getTracks().forEach((track) => track.stop());
       streams.current?.screen.getTracks().forEach((track) => track.stop());
       streams.current = null;
+      setCameraStream(null);
       setState((old) => ({ ...old, cameraActive: false, screenActive: false }));
     }
   }, [stopOne]);
 
-  return { state, notice, error, resuming, startFromUserGesture, resume, stopAndCompleteAll };
+  return { state, notice, error, resuming, cameraStream, startFromUserGesture, resume, stopAndCompleteAll };
 }

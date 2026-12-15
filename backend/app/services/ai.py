@@ -128,6 +128,8 @@ EVENT_LABELS_FA = {
     "NetworkRestored": "اتصال مجدد شبکه",
     "Reentered": "ورود مجدد داوطلب",
     "ConcurrentSessionBlocked": "مسدودشدن ورود هم‌زمان",
+    "PersonNotDetected": "عدم تشخیص انسان در تصویر",
+    "PersonDetected": "تشخیص مجدد حضور انسان",
 }
 
 
