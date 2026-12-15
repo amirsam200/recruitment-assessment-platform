@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -39,10 +39,12 @@ const DISCLAIMER = "این فهرست پیشنهاد بازبینی است، ن�
 export default function InvestigatorAgent({ examId }: { examId: string }) {
   const router = useRouter();
   const [question, setQuestion] = useState("");
+  const [submittedQuestion, setSubmittedQuestion] = useState("");
   const [result, setResult] = useState<AgentInvestigationOut | null>(null);
   const [visible, setVisible] = useState(0);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState("");
+  const requestIdRef = useRef(0);
 
   useEffect(() => {
     if (!result || visible >= result.steps.length) return;
@@ -50,37 +52,50 @@ export default function InvestigatorAgent({ examId }: { examId: string }) {
     return () => window.clearTimeout(timer);
   }, [result, visible]);
 
-  useEffect(() => { setResult(null); setVisible(0); }, [examId]);
+  useEffect(() => {
+    requestIdRef.current += 1;
+    setResult(null);
+    setSubmittedQuestion("");
+    setVisible(0);
+    setRunning(false);
+    setError("");
+  }, [examId]);
 
   async function investigate(text: string) {
-    if (!examId || !text.trim()) return;
+    if (!examId || !text.trim() || running) return;
+    const requestId = ++requestIdRef.current;
     setQuestion(text);
+    setSubmittedQuestion(text.trim());
     setRunning(true);
     setError("");
     setResult(null);
     setVisible(0);
     try {
-      setResult(await api.investigateHR(examId, text.trim()));
+      const response = await api.investigateHR(examId, text.trim());
+      if (requestId === requestIdRef.current) setResult(response);
     } catch (e) {
+      if (requestId !== requestIdRef.current) return;
       if (e instanceof ApiError && e.status === 401) {
         router.replace("/login");
         return;
       }
       setError(e instanceof Error ? e.message : "اجرای ایجنت بازرس ناموفق بود.");
     } finally {
-      setRunning(false);
+      if (requestId === requestIdRef.current) setRunning(false);
     }
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (running) return;
     void investigate(question);
   }
 
   const done = result !== null && visible >= result.steps.length;
 
   return (
-    <section className="hr-report-query agent-section" aria-labelledby="agent-title">
+    <section className="hr-report-query agent-section" aria-labelledby="agent-title" aria-busy={running || (result !== null && !done)}>
+
       <div className="agent-head">
         <div>
           <span className="eyebrow">تحقیق مرحله‌به‌مرحله</span>
@@ -102,10 +117,18 @@ export default function InvestigatorAgent({ examId }: { examId: string }) {
       </div>
 
       <form className="hr-report-query-form" onSubmit={submit}>
-        <input maxLength={500} value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="مثلاً کدام تلاش‌ها نیاز به بازبینی دارند؟" aria-label="سؤال تحقیقی" />
+        <input maxLength={500} value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="مثلاً کدام تلاش‌ها نیاز به بازبینی دارند؟" aria-label="سؤال تحقیقی" disabled={running} />
         <button className="btn primary" type="submit" disabled={!examId || !question.trim() || running}>{running ? "در حال بررسی..." : "شروع بررسی"}</button>
       </form>
+      {running && <div className="agent-run-status" role="status">در حال بررسی داده‌های آزمون با ابزارهای فقط‌خواندنی...</div>}
       {error && <div className="hr-report-error" role="alert">{error}</div>}
+
+      {result && (
+        <div className="agent-result-context">
+          <span className="eyebrow">پرسش بررسی‌شده</span>
+          <p>{submittedQuestion}</p>
+        </div>
+      )}
 
       {result && (
         <ol className="agent-trace" aria-live="polite">
@@ -124,12 +147,21 @@ export default function InvestigatorAgent({ examId }: { examId: string }) {
         </ol>
       )}
 
+      {result && !done && (
+        <div className="agent-run-status" role="status">مراحل بررسی در حال نمایش است...</div>
+      )}
+
       {result && done && (
-        <div className="hr-report-result">
+        <div className="hr-report-result agent-final-result">
+          <div className={`agent-result-status ${!result.supported ? "is-unsupported" : result.evidence.length === 0 ? "is-empty" : "is-supported"}`}>{result.supported ? "بررسی تکمیل شد" : "پرسش پشتیبانی نمی‌شود"}</div>
           <div className="hr-report-result-answer">{result.answer_fa}</div>
+          {result.supported && result.evidence.length === 0 && (
+            <div className="agent-empty-evidence">موردی مطابق معیارهای این بررسی پیدا نشد.</div>
+          )}
           {result.evidence.length > 0 && (
             <div className="agent-evidence-wrap">
               <table className="agent-evidence">
+                <caption className="sr-only">شواهد تلاش‌های پیشنهادی برای بازبینی</caption>
                 <thead>
                   <tr><th>داوطلب</th><th>نمره</th><th>وضعیت</th><th>ضبط</th><th>رخداد</th><th>دلیل انتخاب</th><th></th></tr>
                 </thead>
