@@ -258,6 +258,45 @@ export function CandidateExam({
     }
   }
 
+  async function goNext() {
+    const current = state?.current_question;
+    if (!current) return;
+    // Unanswered: keep the existing skip flow and its own confirmation.
+    if (!current.selected_option_id) {
+      await skipCurrent();
+      return;
+    }
+    if (
+      submitting ||
+      saving ||
+      skipInFlight.current ||
+      !state ||
+      state.attempt.status !== "IN_PROGRESS" ||
+      state.attempt.paused_at ||
+      !online
+    ) return;
+    if (!recorder.state.cameraActive || !recorder.state.screenActive) {
+      setError("تا زمان فعال‌شدن هر دو ضبط دوربین و صفحه‌نمایش، امکان رفتن به سؤال بعد وجود ندارد.");
+      return;
+    }
+    if (!window.confirm("پس از رفتن به سؤال بعد، امکان بازگشت نیست.")) return;
+    loadRequestSequence.current += 1;
+    skipInFlight.current = true;
+    setSaving(true);
+    setError("");
+    try {
+      const updated = await api.nextQuestion(attemptId);
+      markQuestionProgress();
+      setState(updated);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "رفتن به سؤال بعد انجام نشد.");
+      await load();
+    } finally {
+      skipInFlight.current = false;
+      setSaving(false);
+    }
+  }
+
   async function skipCurrent() {
     if (
       submitting ||
@@ -465,10 +504,10 @@ export function CandidateExam({
                   </button>
                 ))}
               </div>
-              <p className="muted" style={{ marginTop: 14 }}>با انتخاب گزینه، پاسخ همان لحظه در سرور ذخیره می‌شود و به سؤال بعدی می‌روید.</p>
+              <p className="muted" style={{ marginTop: 14 }}>با انتخاب گزینه، پاسخ همان لحظه در سرور ذخیره می‌شود. تا وقتی روی همین سؤال هستید می‌توانید گزینه را تغییر دهید؛ پس از رفتن به سؤال بعد، امکان بازگشت نیست.</p>
               <div className="actions" style={{ marginTop: 14 }}>
-                <button className="btn secondary" disabled={saving || submitting || !online || Boolean(state.attempt.paused_at) || !recorder.state.cameraActive || !recorder.state.screenActive} onClick={() => void skipCurrent()}>
-                  عبور از این سؤال بدون پاسخ
+                <button className="btn secondary" disabled={saving || submitting || !online || Boolean(state.attempt.paused_at) || !recorder.state.cameraActive || !recorder.state.screenActive} onClick={() => void goNext()}>
+                  {current.selected_option_id ? "سؤال بعدی" : "سؤال بعدی (بدون پاسخ)"}
                 </button>
               </div>
             </div>

@@ -103,8 +103,9 @@ Bank items are organization-scoped and support hierarchical categories, difficul
 - `POST /candidate-links/{token}/consent`
 - `POST /candidate-links/{token}/start`
 - `GET /candidate/attempts/{attempt_id}`
-- `POST /candidate/attempts/{attempt_id}/skip-current` (confirms the current question as unanswered and advances once)
-- `PUT /candidate/attempts/{attempt_id}/answers/{question_id}`
+- `POST /candidate/attempts/{attempt_id}/skip-current` (confirms the current question as unanswered and advances once; 400 `QUESTION_ALREADY_ANSWERED` if it has an answer)
+- `PUT /candidate/attempts/{attempt_id}/answers/{question_id}` body `{ option_id }`: upserts the answer of the **current** question only (FR-06/FR-19). The candidate may change the choice any number of times while on that question; the request never advances. Any other question → 409 `BACK_NAVIGATION_BLOCKED` (earlier answers are locked).
+- `POST /candidate/attempts/{attempt_id}/next-question` → `AttemptStateOut`: advances past the answered current question; no way back. Unanswered → 409 `CURRENT_QUESTION_UNANSWERED` (use `skip-current`); no current question → 409 `NO_CURRENT_QUESTION`. Same paused/timed-out/not-active errors as answering.
 - `POST /candidate/attempts/{attempt_id}/submit`
 - `POST /candidate/attempts/{attempt_id}/events`
 

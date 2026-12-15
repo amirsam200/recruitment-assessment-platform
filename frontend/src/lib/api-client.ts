@@ -136,6 +136,7 @@ const API_ERROR_MESSAGES: Record<string, string> = {
   ATTEMPT_TIMED_OUT: "زمان آزمون به پایان رسیده است.",
   QUESTION_NOT_IN_ATTEMPT: "این سؤال متعلق به تلاش فعلی نیست.",
   BACK_NAVIGATION_BLOCKED: "بازگشت به سؤال قبلی مجاز نیست.",
+  CURRENT_QUESTION_UNANSWERED: "برای رفتن به سؤال بعد، یک گزینه انتخاب کنید یا از سؤال بدون پاسخ عبور کنید.",
   INVALID_OPTION: "گزینه انتخاب‌شده برای این سؤال معتبر نیست.",
   NO_CURRENT_QUESTION: "سؤال فعالی برای انجام این عملیات وجود ندارد.",
   QUESTION_ALREADY_ANSWERED: "این سؤال قبلاً پاسخ داده شده است و امکان رد کردن آن وجود ندارد.",
@@ -602,6 +603,11 @@ export const api = {
     request(`/candidate/attempts/${attemptId}/answers/${questionId}`, {
       method: "PUT",
       body: JSON.stringify({ option_id: optionId }),
+    }),
+
+  nextQuestion: (attemptId: string) =>
+    request<AttemptStateOut>(`/candidate/attempts/${attemptId}/next-question`, {
+      method: "POST",
     }),
 
   skipCurrentQuestion: (attemptId: string) =>

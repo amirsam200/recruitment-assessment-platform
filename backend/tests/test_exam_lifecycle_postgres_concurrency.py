@@ -704,6 +704,97 @@ def test_postgres_candidate_skip_advances_without_answer_and_rejects_invalid_sta
     asyncio.run(scenario())
 
 
+def test_postgres_answer_is_editable_on_current_question_and_next_question_locks_it():
+    """FR-06/FR-19: PUT upserts without advancing; next-question advances; earlier answers stay locked."""
+    async def scenario():
+        engine = create_async_engine(DATABASE_URL, pool_size=5, max_overflow=0)
+        session_factory = async_sessionmaker(engine, expire_on_commit=False)
+        try:
+            async with engine.begin() as conn:
+                await conn.run_sync(Base.metadata.drop_all)
+                await conn.run_sync(Base.metadata.create_all)
+
+            exam_id, _, _, attempt_id = await _seed(session_factory)
+            now = datetime.now(timezone.utc)
+            async with session_factory() as db:
+                attempt = await db.get(Attempt, attempt_id)
+                attempt.status = AttemptStatus.IN_PROGRESS
+                attempt.started_at = now
+                attempt.deadline_at = now + timedelta(minutes=20)
+                first = await db.scalar(select(Question).where(Question.exam_id == exam_id))
+                first_a = await db.scalar(select(Option.id).where(Option.question_id == first.id))
+                first_b_option = Option(question_id=first.id, text="Other", display_order=2)
+                second = Question(exam_id=exam_id, text="Second question", score=Decimal("1"))
+                db.add_all([first_b_option, second])
+                await db.flush()
+                second_option = Option(question_id=second.id, text="Second option", display_order=1)
+                db.add(second_option)
+                await db.flush()
+                second.correct_option_id = second_option.id
+                db.add_all([
+                    AttemptQuestion(attempt_id=attempt_id, question_id=first.id, position=0),
+                    AttemptQuestion(attempt_id=attempt_id, question_id=second.id, position=1),
+                ])
+                await db.commit()
+                first_id, first_b, second_id, second_opt = first.id, first_b_option.id, second.id, second_option.id
+
+            async def call(fn, *args):
+                async with session_factory() as db:
+                    attempt = await db.get(Attempt, attempt_id)
+                    return await fn(*args, attempt=attempt, db=db) if args else await fn(attempt=attempt, db=db)
+
+            async def put(question_id, option_id):
+                async with session_factory() as db:
+                    attempt = await db.get(Attempt, attempt_id)
+                    return await candidate_routes.save_answer(
+                        question_id, candidate_routes.AnswerUpsert(option_id=option_id), attempt=attempt, db=db
+                    )
+
+            async def index_and_answers():
+                async with session_factory() as db:
+                    persisted = await db.get(Attempt, attempt_id)
+                    rows = (await db.execute(select(Answer.question_id, Answer.option_id).where(Answer.attempt_id == attempt_id))).all()
+                    return persisted.current_question_index, {q: o for q, o in rows}
+
+            # Next before answering is refused (the UI uses skip-current instead).
+            with pytest.raises(HTTPException) as error:
+                await call(candidate_routes.next_question)
+            assert error.value.detail["code"] == "CURRENT_QUESTION_UNANSWERED"
+
+            # Answer, then change the answer: one row, latest option, no advance.
+            await put(first_id, first_a)
+            assert await index_and_answers() == (0, {first_id: first_a})
+            await put(first_id, first_b)
+            assert await index_and_answers() == (0, {first_id: first_b})
+
+            # Answering a later question before reaching it is blocked.
+            with pytest.raises(HTTPException) as error:
+                await put(second_id, second_opt)
+            assert error.value.detail["code"] == "BACK_NAVIGATION_BLOCKED"
+
+            state = await call(candidate_routes.next_question)
+            assert state.current_question.question.id == second_id
+            assert state.current_question.selected_option_id is None
+            assert (await index_and_answers())[0] == 1
+
+            # The previous answer is now locked.
+            with pytest.raises(HTTPException) as error:
+                await put(first_id, first_a)
+            assert error.value.detail["code"] == "BACK_NAVIGATION_BLOCKED"
+            assert (await index_and_answers())[1][first_id] == first_b
+
+            await put(second_id, second_opt)
+            state = await call(candidate_routes.next_question)
+            assert state.current_question is None
+            with pytest.raises(HTTPException) as error:
+                await call(candidate_routes.next_question)
+            assert error.value.detail["code"] == "NO_CURRENT_QUESTION"
+        finally:
+            await engine.dispose()
+
+    asyncio.run(scenario())
+
+
 def test_postgres_hr_status_filter_expires_due_attempt_before_filter_and_refreshes_dashboard():
     async def scenario():
         engine = create_async_engine(DATABASE_URL, pool_size=5, max_overflow=0)

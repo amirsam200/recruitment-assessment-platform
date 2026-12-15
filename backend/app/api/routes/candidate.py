@@ -355,17 +355,7 @@ async def save_answer(
     attempt: Attempt = Depends(get_candidate_attempt),
     db: AsyncSession = Depends(get_db),
 ):
-    locked = await db.scalar(select(Attempt).where(Attempt.id == attempt.id).execution_options(populate_existing=True).with_for_update())
-    attempt = locked or attempt
-    await expire_if_needed(db, attempt)
-    if attempt.status != AttemptStatus.IN_PROGRESS:
-        raise api_error("ATTEMPT_NOT_ACTIVE", "The attempt is not in progress.")
-    deadline = effective_deadline(attempt, utcnow())
-    if deadline and utcnow() >= deadline:
-        await finalize_attempt(db, attempt, AttemptStatus.TIMED_OUT)
-        await db.commit()
-        raise api_error("ATTEMPT_TIMED_OUT", "The attempt deadline has passed.", status.HTTP_409_CONFLICT)
-    ensure_not_paused(attempt)
+    attempt = await lock_active_attempt(db, attempt)
 
     aq_result = await db.execute(
         select(AttemptQuestion).where(AttemptQuestion.attempt_id == attempt.id, AttemptQuestion.question_id == question_id)
@@ -374,28 +364,29 @@ async def save_answer(
     if not aq:
         raise api_error("QUESTION_NOT_IN_ATTEMPT", "Question does not belong to this attempt.", status.HTTP_404_NOT_FOUND)
 
-    existing = await db.scalar(select(Answer).where(Answer.attempt_id == attempt.id, Answer.question_id == question_id))
-    if existing:
-        return existing
+    # FR-06/FR-19: only the current question is writable; earlier ones stay locked.
     if aq.position != attempt.current_question_index:
         raise api_error("BACK_NAVIGATION_BLOCKED", "Only the current question can be answered.", status.HTTP_409_CONFLICT)
 
     option = await db.scalar(select(Option).where(Option.id == payload.option_id, Option.question_id == question_id))
     if not option:
         raise api_error("INVALID_OPTION", "Selected option does not belong to this question.")
-    answer = Answer(attempt_id=attempt.id, question_id=question_id, option_id=payload.option_id)
-    db.add(answer)
-    attempt.current_question_index += 1
+    # Upsert: the candidate may change the choice while still on this question.
+    # Saving never advances; POST next-question does.
+    answer = await db.scalar(select(Answer).where(Answer.attempt_id == attempt.id, Answer.question_id == question_id))
+    if answer:
+        answer.option_id = payload.option_id
+        answer.answered_at = utcnow()
+    else:
+        answer = Answer(attempt_id=attempt.id, question_id=question_id, option_id=payload.option_id)
+        db.add(answer)
     await db.commit()
     await db.refresh(answer)
     return answer
 
 
-@router.post("/candidate/attempts/{attempt_id}/skip-current", response_model=AttemptStateOut)
-async def skip_current_question(
-    attempt: Attempt = Depends(get_candidate_attempt),
-    db: AsyncSession = Depends(get_db),
-):
+async def lock_active_attempt(db: AsyncSession, attempt: Attempt) -> Attempt:
+    """Lock the attempt row and require it to be in progress, within time and not paused."""
     locked = await db.scalar(
         select(Attempt)
         .where(Attempt.id == attempt.id)
@@ -413,13 +404,48 @@ async def skip_current_question(
         await db.commit()
         raise api_error("ATTEMPT_TIMED_OUT", "The attempt deadline has passed.", status.HTTP_409_CONFLICT)
     ensure_not_paused(attempt)
+    return attempt
 
+
+def current_attempt_question(attempt: Attempt) -> AttemptQuestion:
     current = next(
         (item for item in attempt.attempt_questions if item.position == attempt.current_question_index),
         None,
     )
     if current is None:
-        raise api_error("NO_CURRENT_QUESTION", "There is no unanswered question to skip.", status.HTTP_409_CONFLICT)
+        raise api_error("NO_CURRENT_QUESTION", "There is no current question.", status.HTTP_409_CONFLICT)
+    return current
+
+
+@router.post("/candidate/attempts/{attempt_id}/next-question", response_model=AttemptStateOut)
+async def next_question(
+    attempt: Attempt = Depends(get_candidate_attempt),
+    db: AsyncSession = Depends(get_db),
+):
+    """Move past the answered current question; there is no way back (FR-06)."""
+    attempt = await lock_active_attempt(db, attempt)
+    current = current_attempt_question(attempt)
+    answered = await db.scalar(
+        select(Answer.id).where(Answer.attempt_id == attempt.id, Answer.question_id == current.question_id)
+    )
+    if not answered:
+        raise api_error(
+            "CURRENT_QUESTION_UNANSWERED",
+            "Answer the current question or skip it without an answer.",
+            status.HTTP_409_CONFLICT,
+        )
+    attempt.current_question_index += 1
+    await db.commit()
+    return await build_attempt_state(db, attempt)
+
+
+@router.post("/candidate/attempts/{attempt_id}/skip-current", response_model=AttemptStateOut)
+async def skip_current_question(
+    attempt: Attempt = Depends(get_candidate_attempt),
+    db: AsyncSession = Depends(get_db),
+):
+    attempt = await lock_active_attempt(db, attempt)
+    current = current_attempt_question(attempt)
     existing = await db.scalar(
         select(Answer).where(
             Answer.attempt_id == attempt.id,
