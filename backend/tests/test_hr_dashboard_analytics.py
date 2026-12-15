@@ -23,7 +23,7 @@ class _AnalyticsSession:
                 id=exam_id,
                 title="آزمون تحلیل داده",
                 status=ExamStatus.PUBLISHED,
-                candidate_count=3,
+                candidate_count=5,
             )]),
             _Rows([
                 SimpleNamespace(
@@ -43,6 +43,13 @@ class _AnalyticsSession:
                 SimpleNamespace(
                     exam_id=exam_id,
                     status=AttemptStatus.IN_PROGRESS,
+                    attempt_count=1,
+                    scored_count=0,
+                    average_score_percentage=None,
+                ),
+                SimpleNamespace(
+                    exam_id=exam_id,
+                    status=AttemptStatus.NOT_STARTED,
                     attempt_count=1,
                     scored_count=0,
                     average_score_percentage=None,
@@ -73,14 +80,19 @@ def test_hr_dashboard_analytics_aggregates_exam_metrics(monkeypatch):
 
     assert result["summary"]["total_exams"] == 1
     assert result["summary"]["active_exams"] == 1
-    assert result["summary"]["total_candidates"] == 3
-    assert result["summary"]["total_attempts"] == 4
+    assert result["summary"]["total_candidates"] == 5
+    assert result["summary"]["total_attempts"] == 5
+    assert result["summary"]["started_attempts"] == 4
+    assert result["summary"]["start_rate"] == 80.0
     assert result["summary"]["completed_attempts"] == 3
-    assert result["summary"]["completion_rate"] == 75.0
+    assert result["summary"]["completion_rate"] == 60.0
     assert result["summary"]["scored_attempts"] == 3
     assert result["summary"]["average_score_percentage"] == 58.3
     assert result["summary"]["pending_decisions"] == 2
     assert result["summary"]["decisions"]["ACCEPT"] == 1
     assert result["exams"][0]["status_counts"]["SUBMITTED"] == 2
     assert result["exams"][0]["status_counts"]["IN_PROGRESS"] == 1
-    assert result["exams"][0]["completion_rate"] == 75.0
+    assert result["exams"][0]["status_counts"]["NOT_STARTED"] == 1
+    assert result["exams"][0]["started_attempts"] == 4
+    assert result["exams"][0]["start_rate"] == 80.0
+    assert result["exams"][0]["completion_rate"] == 60.0

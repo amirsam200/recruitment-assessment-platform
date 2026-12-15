@@ -297,6 +297,12 @@ async def dashboard_analytics(user: HRUser = Depends(get_current_hr), db: AsyncS
         AttemptStatus.TIMED_OUT,
         AttemptStatus.INTERRUPTED,
     }
+    started_statuses = {
+        AttemptStatus.IN_PROGRESS,
+        AttemptStatus.SUBMITTED,
+        AttemptStatus.TIMED_OUT,
+        AttemptStatus.INTERRUPTED,
+    }
     all_statuses = list(AttemptStatus)
     score_is_valid = and_(Attempt.score.is_not(None), Attempt.max_score > 0)
     score_percentage = case(
@@ -369,6 +375,8 @@ async def dashboard_analytics(user: HRUser = Depends(get_current_hr), db: AsyncS
             "status": row.status.value,
             "candidate_count": int(row.candidate_count or 0),
             "attempt_count": 0,
+            "started_attempts": 0,
+            "start_rate": 0.0,
             "completed_attempts": 0,
             "scored_attempts": 0,
             "average_score_percentage": None,
@@ -387,6 +395,8 @@ async def dashboard_analytics(user: HRUser = Depends(get_current_hr), db: AsyncS
         scored = int(row.scored_count or 0)
         item["attempt_count"] += count
         item["status_counts"][row.status.value] = count
+        if row.status in started_statuses:
+            item["started_attempts"] += count
         if row.status in completed_statuses:
             item["completed_attempts"] += count
         if scored and row.average_score_percentage is not None:
@@ -409,6 +419,8 @@ async def dashboard_analytics(user: HRUser = Depends(get_current_hr), db: AsyncS
         "active_exams": 0,
         "total_candidates": 0,
         "total_attempts": 0,
+        "started_attempts": 0,
+        "start_rate": 0.0,
         "completed_attempts": 0,
         "scored_attempts": 0,
         "pending_decisions": 0,
@@ -422,6 +434,9 @@ async def dashboard_analytics(user: HRUser = Depends(get_current_hr), db: AsyncS
         item["completion_rate"] = round(
             item["completed_attempts"] / item["attempt_count"] * 100, 1
         ) if item["attempt_count"] else 0.0
+        item["start_rate"] = round(
+            item["started_attempts"] / item["candidate_count"] * 100, 1
+        ) if item["candidate_count"] else 0.0
         weighted_score_total = item.pop("_weighted_score_total")
         if item["scored_attempts"]:
             item["average_score_percentage"] = round(
@@ -433,6 +448,7 @@ async def dashboard_analytics(user: HRUser = Depends(get_current_hr), db: AsyncS
         totals["active_exams"] += item["status"] == ExamStatus.PUBLISHED.value
         totals["total_candidates"] += item["candidate_count"]
         totals["total_attempts"] += item["attempt_count"]
+        totals["started_attempts"] += item["started_attempts"]
         totals["completed_attempts"] += item["completed_attempts"]
         totals["scored_attempts"] += item["scored_attempts"]
         totals["pending_decisions"] += item["pending_decisions"]
@@ -445,6 +461,9 @@ async def dashboard_analytics(user: HRUser = Depends(get_current_hr), db: AsyncS
     totals["completion_rate"] = round(
         totals["completed_attempts"] / totals["total_attempts"] * 100, 1
     ) if totals["total_attempts"] else 0.0
+    totals["start_rate"] = round(
+        totals["started_attempts"] / totals["total_candidates"] * 100, 1
+    ) if totals["total_candidates"] else 0.0
     totals["average_score_percentage"] = round(
         totals.pop("_weighted_score_total") / totals["scored_attempts"], 1
     ) if totals["scored_attempts"] else None

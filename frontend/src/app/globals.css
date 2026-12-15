@@ -1095,6 +1095,7 @@ a { color: inherit; }
 .hr-exec-table tbody tr:last-child td{border-bottom:0}
 .hr-exec-table tbody tr:hover{background:var(--surface-soft)}
 .hr-exec-exam-name{display:block;max-width:190px;overflow:hidden;text-overflow:ellipsis;font-size:11px}
+.hr-exec-attempt-subline{display:block;margin-top:4px;color:var(--muted);font-size:9px;font-weight:600}
 .hr-exec-exam-status{display:inline-flex;padding:5px 8px;border-radius:7px;font-size:9px;font-weight:800}
 .hr-exec-exam-status.published{background:#e3f4ed;color:#197653}
 .hr-exec-exam-status.draft{background:#eef0f3;color:#69717d}

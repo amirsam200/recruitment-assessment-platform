@@ -169,6 +169,8 @@ export interface HRDashboardExamAnalytics {
   status: "CREATED" | "PUBLISHED" | "CANCELLED";
   candidate_count: number;
   attempt_count: number;
+  started_attempts: number;
+  start_rate: number;
   completed_attempts: number;
   scored_attempts: number;
   average_score_percentage: number | null;
@@ -183,6 +185,8 @@ export interface HRDashboardAnalyticsSummary {
   active_exams: number;
   total_candidates: number;
   total_attempts: number;
+  started_attempts: number;
+  start_rate: number;
   completed_attempts: number;
   scored_attempts: number;
   average_score_percentage: number | null;

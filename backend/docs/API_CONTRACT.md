@@ -203,5 +203,6 @@ After successful identity verification, the backend sets an HttpOnly candidate s
 
 - `GET /api/v1/hr/dashboard/analytics` returns organization-scoped aggregate metrics for every exam, including candidate registrations, attempt counts by status, finalized-attempt completion rate, valid scored-attempt average percentage, HR decision counts, and finalized attempts awaiting an HR decision.
 - The endpoint finalizes due attempts before aggregation, matching the existing dashboard summary and HR attempt-list behavior.
-- Candidate totals represent exam registrations, not deduplicated people across multiple exams. Score averages include only attempts with a non-null score and a positive maximum score; the organization-wide average is weighted by scored-attempt count.
+- Candidate totals represent exam registrations, not deduplicated people across multiple exams. The start rate counts attempts in `IN_PROGRESS`, `SUBMITTED`, `TIMED_OUT`, or `INTERRUPTED` against registrations; `NOT_STARTED` and `CANCELLED` are excluded. The organization-wide rate is weighted by registration count.
+- Score averages include only attempts with a non-null score and a positive maximum score; the organization-wide average is weighted by scored-attempt count.
 - Completion includes `SUBMITTED`, `TIMED_OUT`, and `INTERRUPTED`. Pending HR decisions include only those finalized states with no current HR decision. These analytics are descriptive and do not produce hiring recommendations.

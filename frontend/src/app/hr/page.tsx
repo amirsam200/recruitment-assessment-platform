@@ -173,7 +173,7 @@ export default function HRDashboardPage() {
         <article className="hr-exec-kpi">
           <div className="hr-exec-kpi-head"><span className="hr-exec-kpi-icon violet">♙</span><span>ثبت‌نام داوطلبان</span></div>
           <strong>{loading ? "…" : formatNumber(summary?.total_candidates ?? 0)}</strong>
-          <small>مجموع ثبت‌نام‌ها در آزمون‌ها</small>
+          <small>{formatNumber(summary?.started_attempts ?? 0)} شروع کرده‌اند · نرخ شروع {formatPercent(summary?.start_rate ?? 0)}</small>
         </article>
         <article className="hr-exec-kpi">
           <div className="hr-exec-kpi-head"><span className="hr-exec-kpi-icon blue">◎</span><span>کل تلاش‌ها</span></div>
@@ -287,7 +287,12 @@ export default function HRDashboardPage() {
                     <td><strong className="hr-exec-exam-name">{exam.title}</strong></td>
                     <td><span className={`hr-exec-exam-status ${examStatusClass(exam.status)}`}>{examStatusLabels[exam.status]}</span></td>
                     <td>{formatNumber(exam.candidate_count)}</td>
-                    <td>{formatNumber(exam.attempt_count)}</td>
+                    <td>
+                      <strong>{formatNumber(exam.attempt_count)}</strong>
+                      <small className="hr-exec-attempt-subline">
+                        {formatNumber(exam.started_attempts)} شروع‌شده · {formatPercent(exam.start_rate)}
+                      </small>
+                    </td>
                     <td>
                       <div className="hr-exec-table-progress">
                         <span>{formatPercent(exam.completion_rate)}</span>
