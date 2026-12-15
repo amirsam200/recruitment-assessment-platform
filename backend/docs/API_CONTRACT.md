@@ -23,6 +23,14 @@ Operations Admin uses a separate account table and cookie; the HR cookie is not 
 
 The initial System Admin is bootstrapped only when `OPS_ADMIN_USERNAME` and `OPS_ADMIN_PASSWORD` are configured. These credentials must be unique and strong; they are not the HR administrator credentials. Organization membership is enforced by Backend queries for exam and HR review resources. HR users in the same organization share access to that organization's exams.
 
+## Technical support (TECH_SUPPORT only)
+
+All three routes require an operations session with role `TECH_SUPPORT`: `OPS_ADMIN` receives 403 `SUPPORT_FORBIDDEN`; anonymous requests and the HR cookie receive 401 `OPS_AUTH_REQUIRED`. All are read-only.
+
+- `GET /ops/support/health` returns `checked_at`, `application`, `database`, `storage_backend`, `storage_configuration`, `storage_access`, and (Spec 10) `ai_engine` (`"rules"` | `"provider"`), `ai_provider_configured` (bool) and `ai_model` (the configured model name only when `ai_engine="provider"`, else `null`). It never returns the API key, AI base URL, `DATABASE_URL`, `SECRET_KEY` or filesystem paths.
+- `GET /ops/support/events?limit=1..200` returns the in-memory error buffer (`error_id`, `occurred_at`, `method`, `route`, `exception_type`).
+- `GET /ops/support/activity?hours=1..168` (default 24, Spec 10) returns `window_hours`, `checked_at`, `attempts_by_status` (IN_PROGRESS, SUBMITTED, TIMED_OUT, INTERRUPTED, CANCELLED: raw DB status of attempts whose `finished_at`, or `started_at` for IN_PROGRESS, falls in the window), `recordings_by_status` (INCOMPLETE, INTERRUPTED recordings of those attempts), `operational_event_counts` (only CAMERA_INTERRUPTED, SCREEN_INTERRUPTED, RECORDING_RESUMED, NETWORK_OFFLINE, NETWORK_ONLINE, REENTERED, CONCURRENT_SESSION_BLOCKED) and `recent` (latest 50 of those events: `occurred_at`, `type`, `attempt_ref` = first 8 characters of the attempt id). The response is global across organizations and contains no organization or exam title, candidate name/email/phone, score, decision, question/option/answer/key text, link token, recording path or event metadata.
+
 ## HR Exam Management
 
 - `POST /exams`
