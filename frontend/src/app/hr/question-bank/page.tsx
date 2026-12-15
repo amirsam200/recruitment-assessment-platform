@@ -74,6 +74,8 @@ export default function QuestionBankPage() {
   const [targetExamId, setTargetExamId] = useState("");
   const [sourceExamId, setSourceExamId] = useState("");
   const [sourceExam, setSourceExam] = useState<ExamDetail | null>(null);
+  const [sourceExamLoading, setSourceExamLoading] = useState(false);
+  const sourceExamRequestSequence = useRef(0);
   const [selectedQuestionIds, setSelectedQuestionIds] = useState<string[]>([]);
   const [backupCategoryId, setBackupCategoryId] = useState("");
   const [backupDifficulty, setBackupDifficulty] = useState<QuestionBankDifficulty>("MEDIUM");
@@ -392,19 +394,25 @@ export default function QuestionBankPage() {
   };
 
   async function loadSourceExam(examId: string) {
+    const requestId = ++sourceExamRequestSequence.current;
     setSourceExamId(examId);
     setSourceExam(null);
     setSelectedQuestionIds([]);
+    setSourceExamLoading(Boolean(examId));
     if (!examId) return;
     setError("");
     try {
-      setSourceExam(await api.getExam(examId));
+      const exam = await api.getExam(examId);
+      if (requestId === sourceExamRequestSequence.current) setSourceExam(exam);
     } catch (err) {
+      if (requestId !== sourceExamRequestSequence.current) return;
       if (err instanceof ApiError && err.status === 401) {
         router.replace("/login");
         return;
       }
       setError(err instanceof Error ? err.message : "دریافت سؤال‌های آزمون ناموفق بود.");
+    } finally {
+      if (requestId === sourceExamRequestSequence.current) setSourceExamLoading(false);
     }
   }
 
@@ -417,7 +425,7 @@ export default function QuestionBankPage() {
   }
 
   async function backupSelectedQuestions() {
-    if (!sourceExamId || selectedQuestionIds.length === 0) return;
+    if (!sourceExamId || sourceExam?.id !== sourceExamId || sourceExamLoading || selectedQuestionIds.length === 0) return;
     setSaving(true);
     setError("");
     setNotice("");
@@ -568,7 +576,8 @@ export default function QuestionBankPage() {
                 {exams.map(exam => <option key={exam.id} value={exam.id}>{exam.title}</option>)}
               </select>
             </div>
-            {sourceExam && (
+            {sourceExamLoading && <p className="muted" role="status">در حال دریافت سؤال‌های آزمون مبدأ...</p>}
+            {sourceExam && sourceExam.id === sourceExamId && (
               <>
                 <div className="field">
                   <label htmlFor="backup-category">دسته‌بندی برای سؤال‌های ذخیره‌شده</label>
@@ -592,7 +601,7 @@ export default function QuestionBankPage() {
                   ))}
                   {sourceExam.questions.length === 0 && <p className="muted">این آزمون سؤالی ندارد.</p>}
                 </div>
-                <button className="btn primary" onClick={backupSelectedQuestions} disabled={saving || selectedQuestionIds.length === 0}>
+                <button className="btn primary" onClick={backupSelectedQuestions} disabled={saving || sourceExamLoading || sourceExam.id !== sourceExamId || selectedQuestionIds.length === 0}>
                   ذخیره {selectedQuestionIds.length} سؤال انتخاب‌شده در بانک
                 </button>
                 <small className="muted">حداکثر ۱۰۰ سؤال در هر نوبت. سؤال‌های متصل به بانک دوباره تکثیر نمی‌شوند.</small>
