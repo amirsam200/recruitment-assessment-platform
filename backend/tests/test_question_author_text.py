@@ -16,13 +16,14 @@ from app.services.question_author.text import (
 
 def test_normalize_unifies_arabic_letters_keeps_zwnj_and_collapses_whitespace():
     text = "كيفيت   بسته‌بندي\t\tسفارش\r\n\r\n\r\n\r\nمرحله ۲"
-    assert normalize_fa(text) == "کیفیت بسته‌بندی سفارش\n\nمرحله 2"
+    assert normalize_fa(text) == "کیفیت بسته‌بندی سفارش\n\nمرحله ۲"
     assert "‌" in normalize_fa("بسته‌بندی")
 
 
 def test_tokenize_drops_stopwords_and_splits_zwnj_suffixes():
     tokens = tokenize("سفارش‌ها در انبار و Picking List را بررسی کنید")
     assert tokens == ["سفارش", "انبار", "picking", "list", "بررسی"]
+    assert tokenize("ساعت ۱۶ و 16") == ["ساعت", "16", "16"]
 
 
 def test_chunking_respects_target_size_overlap_and_headings():

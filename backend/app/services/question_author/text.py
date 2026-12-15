@@ -11,10 +11,14 @@ CHUNK_OVERLAP_CHARS = 120
 HEADING_FLUSH_CHARS = 200
 
 _CHAR_MAP = str.maketrans({
-    "ي": "ی", "ى": "ی", "ك": "ک", "ۀ": "ه",
-    " ": " ", "‏": "", "‎": "", "﻿": "",
-    "۰": "0", "۱": "1", "۲": "2", "۳": "3", "۴": "4", "۵": "5", "۶": "6", "۷": "7", "۸": "8", "۹": "9",
-    "٠": "0", "١": "1", "٢": "2", "٣": "3", "٤": "4", "٥": "5", "٦": "6", "٧": "7", "٨": "8", "٩": "9",
+    "\u064a": "\u06cc", "\u0649": "\u06cc", "\u0643": "\u06a9",  # Arabic yeh/alef maksura/kaf -> Persian
+    "\u00a0": " ", "\u200f": "", "\u200e": "", "\ufeff": "",  # nbsp, RLM, LRM, BOM
+})
+# Matching only: stored text keeps its digits and spelling.
+_TOKEN_MAP = str.maketrans({
+    "\u06c0": "\u0647",  # heh with yeh above -> heh
+    **{chr(0x06F0 + d): str(d) for d in range(10)},  # Persian digits
+    **{chr(0x0660 + d): str(d) for d in range(10)},  # Arabic-Indic digits
 })
 _INLINE_SPACE = re.compile(r"[ \t\f\v]+")
 _MANY_NEWLINES = re.compile(r"\n{3,}")
@@ -43,7 +47,7 @@ def normalize_fa(text: str) -> str:
 
 def tokenize(text: str) -> list[str]:
     """Normalized lower-case words; ZWNJ splits words (so plural suffixes become stopwords)."""
-    normalized = normalize_fa(text).lower().replace(ZWNJ, " ")
+    normalized = normalize_fa(text).translate(_TOKEN_MAP).lower().replace(ZWNJ, " ")
     return [t for t in _TOKEN.findall(normalized) if len(t) > 1 and t not in STOPWORDS]
 
 
