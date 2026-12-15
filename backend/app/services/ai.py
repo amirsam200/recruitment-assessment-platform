@@ -71,8 +71,8 @@ async def _chat(system: str, user: str, timeout: float = 15, json_mode: bool = F
                 extra_user: str | None = None) -> str:
     """One OpenAI-compatible chat completion. Raises on any error.
 
-    json_mode sends response_format=json_object; a provider that rejects it with HTTP 400
-    is retried once without it. extra_user appends a second user message.
+    json_mode sends response_format=json_object. Provider errors are propagated so the
+    caller can fall back without silently issuing a second completion.
     """
     settings = get_settings()
     headers = {"Authorization": f"Bearer {settings.AI_API_KEY}", "Content-Type": "application/json"}
@@ -85,9 +85,6 @@ async def _chat(system: str, user: str, timeout: float = 15, json_mode: bool = F
     url = settings.AI_BASE_URL.rstrip("/") + "/chat/completions"
     async with httpx.AsyncClient(timeout=timeout, transport=_transport) as client:
         response = await client.post(url, headers=headers, json=payload)
-        if json_mode and response.status_code == 400:
-            payload.pop("response_format")
-            response = await client.post(url, headers=headers, json=payload)
         response.raise_for_status()
         text = response.json()["choices"][0]["message"]["content"]
     if not isinstance(text, str) or not text.strip():
