@@ -2,17 +2,22 @@
 
 from __future__ import annotations
 
+import asyncio
+import logging
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from ..ai import VERDICT_TERMS
 from . import tools
-from .planner import Finish, Goal, Planner, Step, classify_goal
+from .planner import Finish, Goal, Planner, PlannerFallback, RuleBasedPlanner, Step, classify_goal
 from .snapshot import ExamSnapshot
 
 DISCLAIMER_FA = "این فهرست پیشنهاد بازبینی است، نه حکم. رخداد نشانه‌ی بازبینی است نه اثبات تقلب؛ تصمیم با HR است."
 STEP_LIMIT_FA = "بررسی به سقف قدم‌ها رسید و برای ایمنی متوقف شد؛ نتیجه‌ی ناتمام نمایش داده نمی‌شود."
 GUARD_FALLBACK_FA = "متن تولیدشده با قواعد ایمنی سازگار نبود و نمایش داده نمی‌شود."
+LLM_BUDGET_SECONDS = 60  # Spec 09: one model-planned investigation; over budget -> rules
+
+logger = logging.getLogger("okala.agent")
 
 TOOLS: dict[str, Callable[..., tools.ToolResult]] = {
     "filter_attempts": tools.filter_attempts,
@@ -32,10 +37,14 @@ class Investigation:
     answer_fa: str
     evidence: list[dict[str, Any]] = field(default_factory=list)
     disclaimer_fa: str = DISCLAIMER_FA
+    model: str | None = None
+    fallback_reason: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "planner": self.planner,
+            "model": self.model,
+            "fallback_reason": self.fallback_reason,
             "goal": self.goal,
             "supported": self.supported,
             "steps": [
@@ -80,6 +89,29 @@ def _evidence(snapshot: ExamSnapshot, picks: tuple[tuple[str, str], ...]) -> lis
 
 
 async def run_investigation(snapshot: ExamSnapshot, question: str, planner: Planner, max_steps: int = 8) -> Investigation:
+    """Run one investigation. A model planner that fails in any way is replaced by RuleBasedPlanner,
+    restarted from the goal with an empty trace (Spec 09)."""
+    if getattr(planner, "name", None) != "llm":
+        return await _loop(snapshot, question, planner, max_steps)
+    try:
+        result = await asyncio.wait_for(_loop(snapshot, question, planner, max_steps), LLM_BUDGET_SECONDS)
+    except PlannerFallback as exc:
+        reason = exc.reason
+    except asyncio.TimeoutError:
+        reason = "budget_exceeded"
+    else:
+        if result.goal is not None:
+            result.model = getattr(planner, "model", None)
+        else:
+            result.planner = "rules"  # unsupported question: answered by the fixed rules, no model call
+        return result
+    logger.warning("Investigator agent fell back to rules: reason=%s", reason)
+    result = await _loop(snapshot, question, RuleBasedPlanner(), max_steps)
+    result.fallback_reason = reason
+    return result
+
+
+async def _loop(snapshot: ExamSnapshot, question: str, planner: Planner, max_steps: int) -> Investigation:
     """max_steps caps tool calls (act steps); the loop also has a hard cap on planner turns."""
     kind = classify_goal(question)
     goal = Goal(kind, question)

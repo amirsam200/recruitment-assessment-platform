@@ -26,7 +26,7 @@ from ...schemas import (
 )
 from ...services.ai import build_event_summary_input, query_report, summarize_events_with_optional_provider
 from ...services.attempt_expiry import expire_due_attempts
-from ...services.agent.planner import RuleBasedPlanner
+from ...services.agent.llm_planner import make_planner
 from ...services.agent.runner import run_investigation
 from ...services.agent.snapshot import load_exam_snapshot
 from ...services.excel_export import build_headers, build_rows, write_workbook
@@ -299,12 +299,13 @@ async def report_query(payload: AIQueryRequest, user: HRUser = Depends(get_curre
 
 @router.post("/agent/investigate")
 async def agent_investigate(payload: AgentInvestigationRequest, user: HRUser = Depends(get_current_hr), db: AsyncSession = Depends(get_db)):
-    # Read-only: only the exam owner can inspect this snapshot; no database writes or network calls.
+    # Read-only: no database writes. With a configured provider the LLM planner sees only the
+    # privacy-filtered trace (Spec 09); otherwise no network call is made.
     exam = await db.scalar(select(Exam).where(Exam.id == payload.exam_id, Exam.organization_id == user.organization_id))
     if not exam:
         raise api_error("EXAM_NOT_FOUND", "Exam not found.", status.HTTP_404_NOT_FOUND)
     snapshot = await load_exam_snapshot(db, payload.exam_id)
-    return (await run_investigation(snapshot, payload.question, RuleBasedPlanner())).to_dict()
+    return (await run_investigation(snapshot, payload.question, make_planner())).to_dict()
 
 
 

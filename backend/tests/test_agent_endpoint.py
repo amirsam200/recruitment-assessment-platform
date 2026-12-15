@@ -1,6 +1,9 @@
 from types import SimpleNamespace
 from uuid import UUID
 
+import pytest
+
+from app.config import get_settings
 from app.db import get_db
 from app.dependencies import get_current_hr
 from app.main import app
@@ -10,6 +13,12 @@ EXAM_ID = UUID("00000000-0000-0000-0000-000000000008")
 URL = "/api/v1/hr/agent/investigate"
 HEADERS = {"Origin": "http://localhost:3000"}
 BODY = {"exam_id": str(EXAM_ID), "question": "کدام تلاش‌ها هنوز تصمیم ندارند؟"}
+
+
+@pytest.fixture(autouse=True)
+def _rules_engine(monkeypatch):
+    # The local .env may enable a provider; these tests must never reach the network.
+    monkeypatch.setattr(get_settings(), "AI_ENGINE", "rules")
 
 
 class _EmptyResult:
@@ -68,8 +77,9 @@ def test_investigate_for_owner_returns_rules_trace_without_writes(client):  # AC
     response = client.post(URL, json=BODY, headers=HEADERS)
     assert response.status_code == 200
     data = response.json()
-    assert set(data) == {"planner", "goal", "supported", "steps", "answer_fa", "evidence", "disclaimer_fa"}
+    assert set(data) == {"planner", "model", "fallback_reason", "goal", "supported", "steps", "answer_fa", "evidence", "disclaimer_fa"}
     assert data["planner"] == "rules"
+    assert data["model"] is None and data["fallback_reason"] is None
     assert data["goal"] == "PENDING_DECISIONS"
     assert data["supported"] is True
     assert [s["kind"] for s in data["steps"]] == ["plan", "act", "observe", "finish"]

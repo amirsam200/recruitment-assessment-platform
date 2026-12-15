@@ -51,8 +51,10 @@ class ToolResult:
 
 
 def _row(a: AttemptSnap, **extra: Any) -> dict[str, Any]:
+    # Text-free attempt facts; the LLM planner's privacy filter picks from these (Spec 09).
     return {"attempt_id": a.attempt_id, "score_pct": a.score_pct, "status": a.status,
-            "recording": a.recording, "event_total": a.event_total, **extra}
+            "recording": a.recording, "event_total": a.event_total, "event_counts": dict(a.event_counts),
+            "gap_ms": a.gap_ms, "decision": a.decision, **extra}
 
 
 def filter_attempts(snapshot: ExamSnapshot, min_score_pct: float | None = None, max_score_pct: float | None = None,

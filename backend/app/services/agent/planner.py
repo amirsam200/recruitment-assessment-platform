@@ -46,6 +46,14 @@ class Step:
     result: ToolResult | None = field(default=None, repr=False, compare=False)
 
 
+class PlannerFallback(Exception):
+    """Raised by a model planner; the runner restarts the investigation with RuleBasedPlanner."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason  # short English code, e.g. "invalid_json", "timeout"
+
+
 @dataclass(frozen=True)
 class Finish:
     answer_fa: str

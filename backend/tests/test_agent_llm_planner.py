@@ -1,0 +1,212 @@
+"""Spec 09: LLM planner with validation, privacy filter, guards and rules fallback."""
+
+import asyncio
+import json
+import logging
+
+import httpx
+import pytest
+
+from app.config import get_settings
+from app.services import ai
+from app.services.agent import runner
+from app.services.agent.llm_planner import LLMPlanner, make_planner
+from app.services.agent.planner import RuleBasedPlanner
+from app.services.agent.runner import run_investigation
+from tests.agent_fixtures import attempt, snapshot
+
+Q1 = "کدام داوطلب‌ها نمره‌ی خوب گرفتند ولی ضبطشان ناقص است؟"
+Q4 = "کدام تلاش‌ها هنوز تصمیم ندارند؟"
+FAKE_KEY = "sk-test-SECRET-planner-key-0123456789"
+UUID_A = "11111111-2222-4333-8444-555555555555"
+UUID_B = "66666666-7777-4888-9999-000000000000"
+
+
+def run(coro):
+    return asyncio.run(coro)
+
+
+def private_snapshot():
+    """Real-looking ids and names so AC3 can prove they never leave the server."""
+    return snapshot(
+        attempt(UUID_A, 90.0, recording="ناقص", events={"CameraStopped": 2}, name="زهرا رضایی zahra@example.com"),
+        attempt(UUID_B, 60.0, events={"TabHidden": 1}, name="علی محمدی ali@example.com"),
+    )
+
+
+@pytest.fixture
+def provider(monkeypatch):
+    """Provider configured; replies are scripted; captured request bodies are returned."""
+    monkeypatch.setattr(get_settings(), "AI_BASE_URL", "http://ai.test/v1")
+    monkeypatch.setattr(get_settings(), "AI_API_KEY", FAKE_KEY)
+    monkeypatch.setattr(get_settings(), "AI_ENGINE", "provider")
+    monkeypatch.setattr(get_settings(), "AI_MODEL", "test-model")
+    calls: list[dict] = []
+    script: list = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(json.loads(request.content))
+        item = script.pop(0) if script else {"action": "finish", "answer_fa": "پایان.", "picks": []}
+        if isinstance(item, Exception):
+            raise item
+        if isinstance(item, int):
+            return httpx.Response(item)
+        content = item if isinstance(item, str) else json.dumps(item, ensure_ascii=False)
+        return httpx.Response(200, json={"choices": [{"message": {"content": content}}]})
+
+    monkeypatch.setattr(ai, "_transport", httpx.MockTransport(handler))
+    return calls, script
+
+
+@pytest.fixture
+def no_provider(monkeypatch):
+    monkeypatch.setattr(get_settings(), "AI_BASE_URL", None)
+    monkeypatch.setattr(get_settings(), "AI_API_KEY", None)
+    monkeypatch.setattr(get_settings(), "AI_ENGINE", "rules")
+
+
+def call(tool, args=None, why="بررسی با ابزار"):
+    return {"action": "call", "tool": tool, "args": args or {}, "why_fa": why}
+
+
+def finish(answer, picks=()):
+    return {"action": "finish", "answer_fa": answer, "picks": list(picks)}
+
+
+# AC1
+def test_no_key_uses_rules_and_matches_spec08(no_provider):
+    planner = make_planner()
+    assert isinstance(planner, RuleBasedPlanner)
+    data = run(run_investigation(private_snapshot(), Q4, planner)).to_dict()
+    baseline = run(run_investigation(private_snapshot(), Q4, RuleBasedPlanner())).to_dict()
+    assert data == baseline
+    assert data["planner"] == "rules" and data["model"] is None and data["fallback_reason"] is None
+
+
+def test_engine_rules_with_key_still_uses_rules(provider, monkeypatch):
+    monkeypatch.setattr(get_settings(), "AI_ENGINE", "rules")
+    assert isinstance(make_planner(), RuleBasedPlanner)
+
+
+# AC2
+def test_model_call_call_finish(provider):
+    calls, script = provider
+    script += [
+        call("filter_attempts", {"min_score_pct": 80}, "اول نمره‌های ۸۰ به بالا"),
+        call("filter_attempts", {"recording": "ناقص"}),
+        call("intersect", {"a_ids": ["A1"], "b_ids": ["A1"]}),
+        finish("۱ تلاش نمره‌ی بالا و ضبط ناقص دارد.", ["A1"]),
+    ]
+    planner = make_planner()
+    assert isinstance(planner, LLMPlanner)
+    data = run(run_investigation(private_snapshot(), Q1, planner)).to_dict()
+    assert data["planner"] == "llm" and data["model"] == "test-model" and data["fallback_reason"] is None
+    acts = [s for s in data["steps"] if s["kind"] == "act"]
+    assert [a["tool"] for a in acts] == ["filter_attempts", "filter_attempts", "intersect"]
+    assert acts[0]["args"] == {"min_score_pct": 80}
+    assert data["answer_fa"] == "۱ تلاش نمره‌ی بالا و ضبط ناقص دارد."
+    assert [e["attempt_id"] for e in data["evidence"]] == [UUID_A]  # ref mapped back by code
+    assert data["evidence"][0]["candidate_name"].startswith("زهرا")  # HR sees it; the model never did
+    assert len(calls) == 4
+
+
+# AC3
+def test_payload_has_no_names_emails_uuids_or_metadata(provider):
+    calls, script = provider
+    script += [call("filter_attempts", {}), call("attempt_timeline", {"attempt_id": "A1"}), finish("پایان.", ["A2"])]
+    run(run_investigation(private_snapshot(), Q1, make_planner()))
+    sent = json.dumps(calls, ensure_ascii=False)
+    for secret in ("زهرا", "رضایی", "علی محمدی", "@example.com", UUID_A, UUID_B, "candidate_name", "metadata"):
+        assert secret not in sent
+    user = json.loads(calls[1]["messages"][1]["content"])
+    row = user["trace"][0]["rows"][0]
+    assert set(row) == {"ref", "status", "score_pct", "recording", "event_counts", "event_total", "gap_ms", "decision"}
+    last = json.loads(calls[2]["messages"][1]["content"])
+    assert last["trace"][1]["args"] == {"attempt_id": "A1"} and last["trace"][1]["rows"] == []
+
+
+# AC4
+@pytest.mark.parametrize("reply,reason", [
+    ("not json at all", "invalid_json"),
+    (call("delete_attempt", {"attempt_id": "A1"}), "unknown_tool"),
+    (call("filter_attempts", {"min_score_pct": 150}), "bad_args"),
+    (call("top_by_events", {"limit": 50}), "bad_args"),
+    (call("attempt_timeline", {"attempt_id": "A9"}), "bad_args"),
+    (call("attempt_timeline", {"attempt_id": UUID_A}), "bad_args"),
+    (500, "http_error"),
+    (httpx.ReadTimeout("slow"), "timeout"),
+])
+def test_failures_fall_back_to_rules(provider, reply, reason):
+    _, script = provider
+    script.append(reply)
+    data = run(run_investigation(private_snapshot(), Q4, make_planner())).to_dict()
+    baseline = run(run_investigation(private_snapshot(), Q4, RuleBasedPlanner())).to_dict()
+    assert data["planner"] == "rules" and data["fallback_reason"] == reason and data["model"] is None
+    assert data["answer_fa"] == baseline["answer_fa"] and data["evidence"] == baseline["evidence"]
+
+
+def test_unknown_pick_falls_back(provider):
+    _, script = provider
+    script += [call("filter_attempts", {}), finish("پایان.", ["A7"])]
+    data = run(run_investigation(private_snapshot(), Q4, make_planner())).to_dict()
+    assert data["fallback_reason"] == "bad_args"
+
+
+def test_budget_overrun_falls_back(provider, monkeypatch):
+    monkeypatch.setattr(runner, "LLM_BUDGET_SECONDS", 0.05)
+
+    async def slow_chat(system, user):
+        await asyncio.sleep(1)
+        return "{}"
+
+    monkeypatch.setattr(ai, "_chat", slow_chat)
+    data = run(run_investigation(private_snapshot(), Q4, make_planner())).to_dict()
+    assert data["planner"] == "rules" and data["fallback_reason"] == "budget_exceeded"
+
+
+def test_unsupported_question_makes_no_model_call(provider):
+    calls, _ = provider
+    data = run(run_investigation(private_snapshot(), "هوا امروز چطور است؟", make_planner())).to_dict()
+    assert calls == []
+    assert data["supported"] is False and data["planner"] == "rules" and data["fallback_reason"] is None
+
+
+# AC5
+@pytest.mark.parametrize("answer,reason", [
+    ("این داوطلب متقلب است.", "verdict_text"),
+    ("۷ تلاش بدون تصمیم هستند.", "invented_number"),
+    ("12 attempts are pending.", "invented_number"),
+])
+def test_guard_replaces_verdict_or_invented_number(provider, answer, reason):
+    _, script = provider
+    script += [call("filter_attempts", {"decision": "ثبت‌نشده"}), finish(answer, ["A1"])]
+    data = run(run_investigation(private_snapshot(), Q4, make_planner())).to_dict()
+    baseline = run(run_investigation(private_snapshot(), Q4, RuleBasedPlanner())).to_dict()
+    assert data["fallback_reason"] == reason
+    assert data["answer_fa"] == baseline["answer_fa"]
+    assert answer not in json.dumps(data, ensure_ascii=False)
+
+
+def test_numbers_from_tool_results_are_allowed(provider):
+    _, script = provider
+    script += [call("filter_attempts", {"decision": "ثبت‌نشده"}), finish("۲ تلاش؛ بیشترین نمره ۹۰٪.", ["A1", "A2"])]
+    data = run(run_investigation(private_snapshot(), Q4, make_planner())).to_dict()
+    assert data["planner"] == "llm" and data["answer_fa"] == "۲ تلاش؛ بیشترین نمره ۹۰٪."
+
+
+def test_why_fa_with_verdict_falls_back(provider):
+    _, script = provider
+    script.append(call("score_stats", {}, "دنبال متقلب می‌گردیم"))
+    data = run(run_investigation(private_snapshot(), Q4, make_planner())).to_dict()
+    assert data["fallback_reason"] == "verdict_text"
+
+
+# AC6
+def test_api_key_never_in_logs_or_response(provider, caplog):
+    _, script = provider
+    script += [500]
+    caplog.set_level(logging.DEBUG)
+    data = run(run_investigation(private_snapshot(), Q4, make_planner())).to_dict()
+    assert FAKE_KEY not in caplog.text
+    assert FAKE_KEY not in json.dumps(data, ensure_ascii=False)
+    assert "fell back" in caplog.text  # the fallback itself is logged, by reason code only
