@@ -94,7 +94,7 @@ export default function KnowledgeBaseSection() {
   }
 
   return (
-    <section id="knowledge-base" className="card stack" aria-labelledby="knowledge-title">
+    <section id="knowledge-base" className="card stack knowledge-base-section" aria-labelledby="knowledge-title">
       <div className="section-heading">
         <div>
           <h2 id="knowledge-title" className="title">دانش سازمان</h2>

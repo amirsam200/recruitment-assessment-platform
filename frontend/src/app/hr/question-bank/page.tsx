@@ -676,8 +676,11 @@ export default function QuestionBankPage() {
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                   <button className="btn secondary" onClick={() => editItem(item)} disabled={!item.is_active}>ویرایش</button>
                   <button className="btn secondary" onClick={() => void archiveItem(item)} disabled={!item.is_active}>بایگانی</button>
-                  <button className="btn primary" onClick={() => void addItemToExam(item)} disabled={!item.is_active || !targetExamId || targetExam?.status !== "CREATED"}>افزودن به آزمون انتخاب‌شده</button>
+                  <button className="btn primary bank-add-to-exam" onClick={() => void addItemToExam(item)} disabled={!item.is_active || !targetExamId || targetExam?.status !== "CREATED"}>افزودن به آزمون انتخاب‌شده</button>
                 </div>
+                {item.is_active && (!targetExamId || targetExam?.status !== "CREATED") && (
+                  <small className="muted bank-add-to-exam-hint">برای افزودن، پایین صفحه یک آزمون پیش‌نویس (منتشرنشده) را به‌عنوان آزمون مقصد انتخاب کنید.</small>
+                )}
                 <div>
                   <button
                     className="btn secondary"

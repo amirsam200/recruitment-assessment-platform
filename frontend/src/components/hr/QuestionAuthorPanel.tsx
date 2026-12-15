@@ -261,7 +261,7 @@ export default function QuestionAuthorPanel({ categories, categoryLabels, onAcce
   }
 
   return (
-    <section id="question-author" className="card stack" aria-labelledby="question-author-title">
+    <section id="question-author" className="card stack question-author-panel" aria-labelledby="question-author-title">
       <div className="section-heading">
         <div>
           <h2 id="question-author-title" className="title">پیشنهاد سؤال با هوش مصنوعی</h2>
@@ -319,7 +319,7 @@ export default function QuestionAuthorPanel({ categories, categoryLabels, onAcce
           {result.steps.length > 0 && (
             <ol className="agent-trace" aria-label="مراحل ایجنت">
               {result.steps.map((step, index) => (
-                <li key={index} className="agent-step">
+                <li key={index} className={`agent-step${step.kind === "done" ? " agent-step-finish" : ""}`}>
                   <span className="agent-step-kind">{stepLabels[step.kind] ?? step.kind}</span>
                   <div><p>{step.text_fa}</p></div>
                 </li>
