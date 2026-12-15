@@ -125,6 +125,22 @@ def test_payload_has_no_names_emails_uuids_or_metadata(provider):
     assert last["trace"][1]["args"] == {"attempt_id": "A1"} and last["trace"][1]["rows"] == []
 
 
+def test_hr_question_redacts_candidate_pii_before_provider_call(provider):
+    calls, script = provider
+    script.append(finish("پایان."))
+    question = (Q1 + " درباره زهرا رضایی و علی محمدی، ایمیل zahra@example.com، "
+                "شماره 09121234567 و شناسه 1234567890، شناسه فنی " + UUID_A)
+    data = run(run_investigation(private_snapshot(), question, make_planner())).to_dict()
+    sent = json.dumps(calls, ensure_ascii=False)
+    for private_value in ("زهرا", "رضایی", "علی", "محمدی", "zahra@example.com",
+                          "09121234567", "1234567890", UUID_A):
+        assert private_value not in sent
+    user = json.loads(calls[0]["messages"][1]["content"])
+    assert user["goal"] == "HIGH_SCORE_INCOMPLETE_REC"
+    assert "[اطلاعات حذف‌شده]" in user["question"]
+    assert data["planner"] == "llm"
+
+
 # AC4
 @pytest.mark.parametrize("reply,reason", [
     ("not json at all", "invalid_json"),
@@ -139,9 +155,7 @@ def test_payload_has_no_names_emails_uuids_or_metadata(provider):
 def test_failures_fall_back_to_rules(provider, reply, reason):
     _, script = provider
     script.append(reply)
-    if reason == "invalid_json":
-        script.append(reply)  # the one retry of the same turn is invalid too
-    data = run(run_investigation(private_snapshot(), Q4, make_planner())).to_dict()
+     data = run(run_investigation(private_snapshot(), Q4, make_planner())).to_dict()
     baseline = run(run_investigation(private_snapshot(), Q4, RuleBasedPlanner())).to_dict()
     assert data["planner"] == "rules" and data["fallback_reason"] == reason and data["model"] is None
     assert data["answer_fa"] == baseline["answer_fa"] and data["evidence"] == baseline["evidence"]
@@ -183,8 +197,8 @@ def test_agent_uses_its_own_timeout_setting(provider, monkeypatch):
 
     monkeypatch.setattr(ai, "_chat", fake_chat)
     run(run_investigation(private_snapshot(), Q4, make_planner()))
-    assert seen == [45.0]
-    assert runner.LLM_BUDGET_SECONDS == 150
+    assert seen == [15.0]  # configured values cannot exceed the Spec 09 per-call cap
+    assert runner.LLM_BUDGET_SECONDS == 60
 
 
 def test_event_summary_keeps_default_timeout(provider, monkeypatch):
@@ -249,7 +263,7 @@ def test_prompt_glossary_separates_review_from_decision():
     assert "نیازمند بازبینی" in SYSTEM_PROMPT
 
 
-# invalid_json hardening: tolerant parser, json_object mode, one retry
+# invalid_json hardening: tolerant parser and optional provider JSON mode
 FINISH_JSON = json.dumps(finish("پایان."), ensure_ascii=False)
 
 
@@ -273,15 +287,14 @@ def test_braces_inside_strings_do_not_break_parser():
     assert json.loads(first_json_object(text))["answer_fa"] == 'a } b { " c'
 
 
-def test_invalid_json_retries_once_with_nudge(provider):
+def test_invalid_json_falls_back_after_one_completion(provider):
     calls, script = provider
-    script += ["not json at all", finish("پایان.")]
+    script.append("not json at all")
     data = run(run_investigation(private_snapshot(), Q4, make_planner())).to_dict()
-    assert data["planner"] == "llm" and data["fallback_reason"] is None
-    assert len(calls) == 2
-    assert [m["role"] for m in calls[0]["messages"]] == ["system", "user"]
-    assert calls[1]["messages"][-1] == {"role": "user", "content": "Reply with the JSON object only."}
-    assert calls[1]["messages"][1] == calls[0]["messages"][1]  # same turn
+    baseline = run(run_investigation(private_snapshot(), Q4, RuleBasedPlanner())).to_dict()
+    assert data["planner"] == "rules" and data["fallback_reason"] == "invalid_json"
+    assert data["answer_fa"] == baseline["answer_fa"]
+    assert len(calls) == 1
 
 
 def test_json_mode_off_sends_no_response_format(provider, monkeypatch):
@@ -298,13 +311,13 @@ def test_agent_sends_json_object_mode(provider, monkeypatch):
     assert calls[0]["response_format"] == {"type": "json_object"}
 
 
-def test_rejected_response_format_is_retried_once_without_it(provider, monkeypatch):
+def test_rejected_response_format_falls_back_without_second_completion(provider, monkeypatch):
     monkeypatch.setattr(get_settings(), "AI_AGENT_JSON_MODE", True)
     calls, script = provider
-    script += [400, finish("پایان.")]
+    script.append(400)
     data = run(run_investigation(private_snapshot(), Q4, make_planner())).to_dict()
-    assert data["planner"] == "llm" and data["fallback_reason"] is None
-    assert "response_format" in calls[0] and "response_format" not in calls[1]
+    assert data["planner"] == "rules" and data["fallback_reason"] == "http_error"
+    assert len(calls) == 1 and "response_format" in calls[0]
 
 
 def test_event_summary_does_not_send_response_format(provider):
