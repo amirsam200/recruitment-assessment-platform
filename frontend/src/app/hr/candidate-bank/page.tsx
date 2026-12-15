@@ -123,12 +123,13 @@ export default function CandidateBankPage() {
   }
 
   async function addToExam(profile: CandidateProfile) {
-    if (!selectedExamId) { setError("ابتدا آزمون مقصد را انتخاب کنید."); return; }
+    const targetExamId = selectedExamId;
+    if (!targetExamId) { setError("ابتدا آزمون مقصد را انتخاب کنید."); return; }
     setSaving(true); setError(""); setMessage(""); setAddedExamId(null);
     try {
-      await api.addCandidateProfileToExam(selectedExamId, profile.id);
+      await api.addCandidateProfileToExam(targetExamId, profile.id);
       setMessage(profile.first_name + " " + profile.last_name + " به آزمون اضافه شد.");
-      setAddedExamId(selectedExamId);
+      setAddedExamId(targetExamId);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) { router.replace("/login"); return; }
       setError(err instanceof ApiError ? err.message : "افزودن داوطلب به آزمون ناموفق بود.");
@@ -174,13 +175,13 @@ export default function CandidateBankPage() {
         <form className="stack" onSubmit={submitProfile}>
           <div className="section-heading">
             <h2 className="title" style={{ fontSize: 18 }}>{editingId ? "ویرایش پروفایل" : "ثبت داوطلب جدید"}</h2>
-            {editingId && <button className="btn secondary" type="button" onClick={resetForm}>انصراف از ویرایش</button>}
+            {editingId && <button className="btn secondary" type="button" onClick={resetForm} disabled={saving}>انصراف از ویرایش</button>}
           </div>
           <div className="grid candidate-bank-form-grid">
-            <div className="field"><label htmlFor="candidate-first-name">نام</label><input id="candidate-first-name" value={form.first_name} onChange={e => { setForm(current => ({ ...current, first_name: e.target.value })); setDuplicateMatches([]); setDuplicateCheckKey(""); }} maxLength={100} required /></div>
-            <div className="field"><label htmlFor="candidate-last-name">نام خانوادگی</label><input id="candidate-last-name" value={form.last_name} onChange={e => { setForm(current => ({ ...current, last_name: e.target.value })); setDuplicateMatches([]); setDuplicateCheckKey(""); }} maxLength={100} required /></div>
-            <div className="field"><label htmlFor="candidate-email">ایمیل</label><input id="candidate-email" type="email" value={form.email ?? ""} onChange={e => { setForm(current => ({ ...current, email: e.target.value })); setDuplicateMatches([]); setDuplicateCheckKey(""); }} maxLength={320} /></div>
-            <div className="field"><label htmlFor="candidate-phone">شماره تلفن</label><input id="candidate-phone" type="tel" value={form.phone ?? ""} onChange={e => { setForm(current => ({ ...current, phone: e.target.value })); setDuplicateMatches([]); setDuplicateCheckKey(""); }} maxLength={30} /></div>
+            <div className="field"><label htmlFor="candidate-first-name">نام</label><input id="candidate-first-name" disabled={saving} value={form.first_name} onChange={e => { setForm(current => ({ ...current, first_name: e.target.value })); setDuplicateMatches([]); setDuplicateCheckKey(""); }} maxLength={100} required /></div>
+            <div className="field"><label htmlFor="candidate-last-name">نام خانوادگی</label><input id="candidate-last-name" disabled={saving} value={form.last_name} onChange={e => { setForm(current => ({ ...current, last_name: e.target.value })); setDuplicateMatches([]); setDuplicateCheckKey(""); }} maxLength={100} required /></div>
+            <div className="field"><label htmlFor="candidate-email">ایمیل</label><input id="candidate-email" disabled={saving} type="email" value={form.email ?? ""} onChange={e => { setForm(current => ({ ...current, email: e.target.value })); setDuplicateMatches([]); setDuplicateCheckKey(""); }} maxLength={320} /></div>
+            <div className="field"><label htmlFor="candidate-phone">شماره تلفن</label><input id="candidate-phone" disabled={saving} type="tel" value={form.phone ?? ""} onChange={e => { setForm(current => ({ ...current, phone: e.target.value })); setDuplicateMatches([]); setDuplicateCheckKey(""); }} maxLength={30} /></div>
           </div>
           <p className="muted">ثبت ایمیل یا شماره تلفن الزامی است. اطلاعات پروفایل در سطح سازمان نگهداری می‌شود.</p>
           <p className="muted">هنگام افزودن داوطلب به آزمون، اطلاعات فعلی پروفایل به‌عنوان نسخه مستقل در همان آزمون ثبت می‌شود. ویرایش بعدی پروفایل بانک، اطلاعات داوطلب در آزمون‌های قبلی را تغییر نمی‌دهد.</p>
@@ -199,7 +200,7 @@ export default function CandidateBankPage() {
         </div>
         <div className="field candidate-bank-exam-select">
           <label htmlFor="candidate-target-exam">آزمون مقصد برای افزودن داوطلب</label>
-          <select id="candidate-target-exam" value={selectedExamId} onChange={e => setSelectedExamId(e.target.value)}>
+          <select id="candidate-target-exam" disabled={saving} value={selectedExamId} onChange={e => setSelectedExamId(e.target.value)}>
             <option value="">انتخاب آزمون</option>
             {availableExams.map(exam => <option key={exam.id} value={exam.id}>{exam.title} · {exam.status === "PUBLISHED" ? "منتشرشده" : "پیش‌نویس"}</option>)}
           </select>

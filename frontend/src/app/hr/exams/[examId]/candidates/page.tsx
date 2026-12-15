@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { api, ApiError } from "@/lib/api-client";
 import type { Candidate, CandidateCreate } from "@/types/hr";
@@ -14,24 +14,37 @@ export default function ExamCandidatesPage() {
   const [linkCandidateId, setLinkCandidateId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [link, setLink] = useState("");
+  const [linkExamId, setLinkExamId] = useState<string | null>(null);
+  const pageGenerationRef = useRef(0);
   const [copied, setCopied] = useState(false);
   const [search, setSearch] = useState("");
   const [form, setForm] = useState<CandidateCreate>({ first_name: "", last_name: "", email: "", phone: "" });
 
   const load = useCallback(async () => {
+    const generation = pageGenerationRef.current;
     setLoading(true);
     setError("");
     try {
-      setCandidates(await api.getCandidates(examId));
+      const rows = await api.getCandidates(examId);
+      if (generation === pageGenerationRef.current) setCandidates(rows);
     } catch (e) {
+      if (generation !== pageGenerationRef.current) return;
       if (e instanceof ApiError && e.status === 401) { router.replace("/login"); return; }
       setError(e instanceof Error ? e.message : "دریافت فهرست داوطلبان ناموفق بود.");
     } finally {
-      setLoading(false);
+      if (generation === pageGenerationRef.current) setLoading(false);
     }
   }, [examId, router]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    setCandidates([]);
+    setSearch("");
+    setLink("");
+    setLinkExamId(null);
+    setLinkCandidateId(null);
+    void load();
+    return () => { pageGenerationRef.current += 1; };
+  }, [examId, load]);
 
   const filteredCandidates = useMemo(() => {
     const term = search.trim().toLocaleLowerCase();
@@ -45,6 +58,7 @@ export default function ExamCandidatesPage() {
 
   async function addCandidate(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const generation = pageGenerationRef.current;
     setSubmitting(true);
     setError("");
     setLink("");
@@ -57,27 +71,31 @@ export default function ExamCandidatesPage() {
         email: form.email?.trim() || null,
         phone: form.phone?.trim() || null,
       });
+      if (generation !== pageGenerationRef.current) return;
       setForm({ first_name: "", last_name: "", email: "", phone: "" });
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "ثبت داوطلب ناموفق بود.");
+      if (generation === pageGenerationRef.current) setError(e instanceof Error ? e.message : "ثبت داوطلب ناموفق بود.");
     } finally {
-      setSubmitting(false);
+      if (generation === pageGenerationRef.current) setSubmitting(false);
     }
   }
 
   async function createLink(candidateId: string) {
+    const generation = pageGenerationRef.current;
     setLinkCandidateId(candidateId);
     setError("");
     setLink("");
     setCopied(false);
     try {
       const result = await api.createCandidateLink(examId, candidateId);
+      if (generation !== pageGenerationRef.current) return;
       setLink(result.url);
+      setLinkExamId(examId);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "ساخت لینک ناموفق بود.");
+      if (generation === pageGenerationRef.current) setError(e instanceof Error ? e.message : "ساخت لینک ناموفق بود.");
     } finally {
-      setLinkCandidateId(null);
+      if (generation === pageGenerationRef.current) setLinkCandidateId(null);
     }
   }
 
@@ -122,6 +140,7 @@ export default function ExamCandidatesPage() {
               <span>نام <b>*</b></span>
               <input
                 required
+                disabled={submitting}
                 autoComplete="given-name"
                 placeholder="مثلاً علی"
                 value={form.first_name}
@@ -132,6 +151,7 @@ export default function ExamCandidatesPage() {
               <span>نام خانوادگی <b>*</b></span>
               <input
                 required
+                disabled={submitting}
                 autoComplete="family-name"
                 placeholder="مثلاً محمدی"
                 value={form.last_name}
@@ -142,6 +162,7 @@ export default function ExamCandidatesPage() {
               <span>ایمیل</span>
               <input
                 type="email"
+                disabled={submitting}
                 autoComplete="email"
                 placeholder="name@example.com"
                 dir="ltr"
@@ -153,6 +174,7 @@ export default function ExamCandidatesPage() {
               <span>شماره تماس</span>
               <input
                 type="tel"
+                disabled={submitting}
                 autoComplete="tel"
                 placeholder="09xxxxxxxxx"
                 dir="ltr"
@@ -170,7 +192,7 @@ export default function ExamCandidatesPage() {
           </div>
         </form>
 
-        {link && (
+        {link && linkExamId === examId && (
           <div className="candidate-link-panel" role="status">
             <div className="candidate-link-copy">
               <span className="candidate-link-icon" aria-hidden="true">✓</span>
