@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -29,9 +29,11 @@ export default function HRReportsPage() {
   const [examId, setExamId] = useState("");
   const [question, setQuestion] = useState("");
   const [result, setResult] = useState<AIQueryOut | null>(null);
+  const [resultExamId, setResultExamId] = useState("");
   const [loading, setLoading] = useState(true);
   const [querying, setQuerying] = useState(false);
   const [error, setError] = useState("");
+  const requestIdRef = useRef(0);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -53,30 +55,49 @@ export default function HRReportsPage() {
 
   useEffect(() => { void load(); }, [load]);
 
+  function changeExam(nextExamId: string) {
+    // Changing scope cancels the relevance of any in-flight response.
+    requestIdRef.current += 1;
+    setExamId(nextExamId);
+    setResult(null);
+    setResultExamId("");
+    setQuerying(false);
+    setError("");
+  }
+
   async function runReport(text: string) {
-    if (!examId || !text.trim()) return;
+    const requestedExamId = examId;
+    if (!requestedExamId || !text.trim() || querying) return;
+    const requestId = ++requestIdRef.current;
     setQuestion(text);
     setQuerying(true);
     setError("");
     setResult(null);
+    setResultExamId("");
     try {
-      const response = await api.queryHRReport(examId, text.trim());
+      const response = await api.queryHRReport(requestedExamId, text.trim());
+      if (requestId !== requestIdRef.current) return;
       setResult(response);
+      setResultExamId(requestedExamId);
     } catch (e) {
+      if (requestId !== requestIdRef.current) return;
       if (e instanceof ApiError && e.status === 401) {
         router.replace("/login");
         return;
       }
       setError(e instanceof Error ? e.message : "اجرای گزارش ناموفق بود.");
     } finally {
-      setQuerying(false);
+      if (requestId === requestIdRef.current) setQuerying(false);
     }
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (querying) return;
     void runReport(question);
   }
+
+  const resultExamTitle = exams.find((exam) => exam.id === resultExamId)?.title || "آزمون انتخاب‌شده";
 
   return (
     <main className="hr-reports-page">
@@ -90,7 +111,7 @@ export default function HRReportsPage() {
 
       <section className="hr-report-scope">
         <label htmlFor="report-exam">آزمون مورد بررسی</label>
-        <select id="report-exam" value={examId} onChange={(e) => { setExamId(e.target.value); setResult(null); }}>
+        <select id="report-exam" value={examId} onChange={(e) => changeExam(e.target.value)}>
           <option value="">{loading ? "در حال دریافت آزمون‌ها..." : "انتخاب آزمون"}</option>
           {exams.map((exam) => <option key={exam.id} value={exam.id}>{exam.title}</option>)}
         </select>
@@ -113,15 +134,17 @@ export default function HRReportsPage() {
           <p>فعلاً پرسش‌ها باید در یکی از چهار حوزه گزارش‌های آماده باشند. پاسخ بر اساس داده‌های ثبت‌شده در سامانه محاسبه می‌شود.</p>
         </div>
         <form className="hr-report-query-form" onSubmit={submit}>
-          <input value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="مثلاً میانگین نمره داوطلبان چقدر است؟" aria-label="پرسش گزارشی" />
+          <input value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="مثلاً میانگین نمره داوطلبان چقدر است؟" aria-label="پرسش گزارشی" disabled={querying} />
           <button className="btn primary" type="submit" disabled={!examId || !question.trim() || querying}>{querying ? "در حال محاسبه..." : "دریافت پاسخ"}</button>
         </form>
         {!examId && !loading && <div className="hr-report-error">برای شروع، ابتدا یک آزمون انتخاب کنید.</div>}
+        {querying && <div className="agent-run-status" role="status">در حال محاسبه گزارش برای آزمون انتخاب‌شده...</div>}
         {error && <div className="hr-report-error" role="alert">{error}</div>}
       </section>
 
-      {result && (
+      {result && resultExamId === examId && (
         <section className="hr-report-result" aria-live="polite">
+          <div className="eyebrow">نتیجه مربوط به آزمون: {resultExamTitle}</div>
           {result.supported ? (
             <>
               <div className="eyebrow">{intentLabels[result.intent || ""] || "نتیجه گزارش"}</div>
@@ -129,7 +152,7 @@ export default function HRReportsPage() {
               <div className="hr-report-result-meta">
                 <span>منبع پاسخ: {result.answer_source === "model" ? "صورت‌بندی مدل زبانی" : "محاسبه قطعی سامانه"}</span>
                 <span>•</span>
-                <span>داده‌ها از آزمون انتخاب‌شده</span>
+                <span>داده‌ها از آزمون «{resultExamTitle}»</span>
               </div>
               {result.result && Array.isArray(result.result.attempts) && result.result.attempts.length > 0 && (
                 <div className="hr-report-attempts">
@@ -161,7 +184,7 @@ export default function HRReportsPage() {
       <div className="hr-report-note">
         اعداد و نتایج از پایگاه داده محاسبه می‌شوند. مدل زبانی در صورت فعال بودن Provider فقط متن پاسخ را صورت‌بندی می‌کند و مرجع محاسبات نیست. این گزارش‌ها برای پشتیبانی از بررسی انسانی هستند و تصمیم استخدامی خودکار نمی‌گیرند.
       </div>
-          <InvestigatorAgent examId={examId} />
+      <InvestigatorAgent examId={examId} />
     </main>
   );
 }
