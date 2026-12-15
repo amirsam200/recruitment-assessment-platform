@@ -35,8 +35,6 @@ SUMMARY_FIELDS = ("type", "started_at", "duration_ms")
 # Criterion 16: a summary that states a cheating verdict is discarded
 VERDICT_TERMS = ("تقلب کرد", "متقلب", "cheat", "fraud")
 
-# Every name an event can appear under (section 8 name and raw enum value)
-_ALL_EVENT_NAMES = set(EVENT_NAMES.values()) | {t.value for t in EventType}
 
 # Optional test hook: an httpx transport (MockTransport) instead of the network
 _transport: httpx.AsyncBaseTransport | None = None
@@ -102,13 +100,25 @@ SUMMARY_SYSTEM_PROMPT = (
 )
 
 
+def _contains_event_label(text: str, label: str) -> bool:
+    """Match an event name/label as a phrase, allowing Persian spacing variants."""
+    parts = [re.escape(part) for part in re.split(r"[\s\u200c]+", label.strip()) if part]
+    if not parts:
+        return False
+    phrase = r"[\s\u200c]+".join(parts)
+    return re.search(rf"(?<!\w){phrase}(?!\w)", text, flags=re.IGNORECASE) is not None
+
+
 def summary_is_safe(text: str, input_names: set[str]) -> bool:
-    """Criterion 16 output guard: no verdict, no event that was not in the input."""
+    """Reject verdicts and every technical or Persian label for events absent from input."""
     lowered = text.lower()
     if any(term in lowered for term in VERDICT_TERMS):
         return False
-    for name in _ALL_EVENT_NAMES - input_names:
-        if re.search(rf"(?<![A-Za-z_]){re.escape(name)}(?![A-Za-z_])", text):
+    for event_type, canonical_name in EVENT_NAMES.items():
+        if canonical_name in input_names or event_type.value in input_names:
+            continue
+        aliases = (canonical_name, event_type.value, EVENT_LABELS_FA.get(canonical_name))
+        if any(alias and _contains_event_label(text, alias) for alias in aliases):
             return False
     return True
 

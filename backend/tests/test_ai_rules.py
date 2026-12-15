@@ -240,6 +240,32 @@ def test_guard_keeps_names_that_were_in_the_input():
     assert ai.summary_is_safe("یک TabHidden ثبت شد؛ نشانه‌ی بازبینی است نه تقلب.", {"TabHidden"})
 
 
+def test_guard_rejects_persian_label_for_event_missing_from_input():
+    assert not ai.summary_is_safe(
+        "قطع دوربین در ساعت ۱۳:۳۰ ثبت شد.",
+        {"TabHidden"},
+    )
+
+
+def test_guard_accepts_persian_label_for_event_present_in_input():
+    assert ai.summary_is_safe(
+        "قطع دوربین در ساعت ۱۳:۳۰ ثبت شد.",
+        {"CameraStopped"},
+    )
+
+
+def test_provider_summary_with_unprovided_persian_event_falls_back_to_rules(provider):
+    _, state = provider
+    state["reply"] = "خروج از تب آزمون و قطع دوربین ثبت شده است."
+    data = ai.build_event_summary_input([event(EventType.TAB_HIDDEN, UTC_10)])
+    available, summary, reason = run(ai.summarize_events_with_optional_provider(data))
+    assert available is True and reason is None
+    assert "خروج از تب آزمون" in summary
+    assert "قطع دوربین" not in summary
+
+
+
+
 def test_rule_summary_is_factual_and_bounded(no_provider):
     data = [
         {"type": "CameraStopped", "started_at": "2026-12-06 13:30:00", "duration_ms": None},
