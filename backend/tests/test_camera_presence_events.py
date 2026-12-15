@@ -34,6 +34,7 @@ def test_camera_presence_metadata_is_safe_and_does_not_contain_frame_data():
             "person_confidence": None,
             "detections": 0,
             "image_frame": "must-not-be-stored",
+            "image_quality": "LOW_VISUAL_INFORMATION",
         }
     )
 
@@ -43,4 +44,5 @@ def test_camera_presence_metadata_is_safe_and_does_not_contain_frame_data():
         "brightness_mean": 12,
         "person_confidence": None,
         "detections": 0,
+        "image_quality": "LOW_VISUAL_INFORMATION",
     }

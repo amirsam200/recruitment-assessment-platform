@@ -81,6 +81,10 @@ jobs:
           command: npm ci
           working_directory: ~/project/frontend
       - run:
+          name: Run camera presence logic tests
+          command: npm run test:camera-presence
+          working_directory: ~/project/frontend
+      - run:
           name: Check TypeScript
           command: npx tsc --noEmit
           working_directory: ~/project/frontend

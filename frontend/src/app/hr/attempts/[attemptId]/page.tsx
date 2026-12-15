@@ -7,6 +7,30 @@ import type { AttemptDetailOut, AttemptStatus, EventType, HRDecisionValue, Recor
 import { EVENT_LABELS_FA } from "@/lib/event-labels";
 import type { ExamDetail } from "@/types/hr";
 
+function RecordingVideoPlayer({ src }: { src: string }) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [playbackRate, setPlaybackRate] = useState("1");
+
+  function changePlaybackRate(value: string) {
+    setPlaybackRate(value);
+    if (videoRef.current) videoRef.current.playbackRate = Number(value);
+  }
+
+  return (
+    <div className="attempt-recording-player">
+      <video ref={videoRef} controls preload="metadata" crossOrigin="use-credentials" className="attempt-recording-video" src={src}>
+        مرورگر شما از پخش ویدئو پشتیبانی نمی‌کند.
+      </video>
+      <div className="attempt-recording-speed">
+        <label htmlFor={`recording-speed-${src.split("/").pop()}`}>سرعت پخش</label>
+        <select id={`recording-speed-${src.split("/").pop()}`} aria-label="سرعت پخش ویدیو" value={playbackRate} onChange={(event) => changePlaybackRate(event.target.value)}>
+          <option value="1">۱×</option><option value="1.5">۱٫۵×</option><option value="2">۲×</option>
+        </select>
+      </div>
+    </div>
+  );
+}
+
 const statuses: Record<AttemptStatus,string> = { NOT_STARTED:"شروع‌نشده", IN_PROGRESS:"در حال انجام", SUBMITTED:"تحویل‌شده", TIMED_OUT:"اتمام زمان", INTERRUPTED:"قطع‌شده", CANCELLED:"لغوشده" };
 const events = EVENT_LABELS_FA;
 const decisions: Record<HRDecisionValue,string> = { ACCEPT:"تأیید داوطلب", REJECT:"رد داوطلب", NEEDS_REVIEW:"نیازمند بررسی بیشتر" };
@@ -239,7 +263,7 @@ export default function HRAttemptDetailPage() {
       {detail.events.length===0?<div className="attempt-empty"><span>✓</span><strong>رویدادی ثبت نشده است</strong><p>برای این تلاش، رویداد نظارتی‌ای دریافت نشده است.</p></div>:<div className="attempt-event-list">{detail.events.map(e=><article key={e.id} className="attempt-event-row">
         <span className="attempt-event-marker"/>
         <div className="attempt-event-content">
-          <div className="attempt-event-top"><strong>{events[e.type]||e.type}</strong><time>{date(e.started_at)}</time></div>
+          <div className="attempt-event-top"><strong>{e.type === "PERSON_NOT_DETECTED" && e.metadata?.condition === "IMAGE_QUALITY_WARNING" ? "هشدار کیفیت تصویر" : events[e.type]||e.type}</strong><time>{date(e.started_at)}</time></div>
           {e.type === "PERSON_NOT_DETECTED" && e.metadata?.condition === "DARK_OR_OBSCURED" && <span className="attempt-event-duration">احتمال پوشیدگی یا تاریکی تصویر</span>}
           {e.duration_ms!==null&&<span className="attempt-event-duration">مدت رویداد: {score(e.duration_ms/1000)} ثانیه</span>}
           {e.metadata&&Object.keys(e.metadata).length>0&&<details className="attempt-event-details"><summary>مشاهده جزئیات فنی</summary><pre>{JSON.stringify(e.metadata,null,2)}</pre></details>}
@@ -257,7 +281,7 @@ export default function HRAttemptDetailPage() {
           <div><span className="attempt-recording-type">{r.type==="CAMERA"?"◉":"▣"}</span><strong>{recordingTypes[r.type]}</strong><span className="attempt-recording-segment">بخش {r.segment_no.toLocaleString("fa-IR")}</span></div>
           <span className={`attempt-recording-status ${r.is_complete?"complete":"incomplete"}`}>{recordingStatuses[r.status]||r.status}</span>
         </div>
-        {r.is_complete ? <video controls preload="metadata" crossOrigin="use-credentials" className="attempt-recording-video" src={`${apiBase}/hr/recordings/${encodeURIComponent(r.id)}/file`}>مرورگر شما از پخش ویدئو پشتیبانی نمی‌کند.</video> : <div className="attempt-recording-unavailable"><span>!</span><strong>این بخش ضبط کامل و قابل پخش نیست</strong></div>}
+        {r.is_complete ? <RecordingVideoPlayer src={`${apiBase}/hr/recordings/${encodeURIComponent(r.id)}/file`} /> : <div className="attempt-recording-unavailable"><span>!</span><strong>این بخش ضبط کامل و قابل پخش نیست</strong></div>}
         <div className="attempt-recording-dates"><div><span>شروع ضبط</span><strong>{date(r.started_at)}</strong></div><div><span>پایان ضبط</span><strong>{date(r.ended_at)}</strong></div></div>
       </article>)}</div>}
     </section>

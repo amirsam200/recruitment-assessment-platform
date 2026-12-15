@@ -19,7 +19,8 @@ def sanitize_event_metadata(metadata: dict[str, Any] | None) -> dict[str, Any] |
     cleaned: dict[str, Any] = {}
     for key, value in metadata.items():
         normalized = str(key).lower().replace("-", "_")
-        if any(term in normalized for term in FORBIDDEN_METADATA_TERMS):
+        # This is a scalar quality label, not image/frame content.
+        if normalized != "image_quality" and any(term in normalized for term in FORBIDDEN_METADATA_TERMS):
             continue
         if isinstance(value, (str, int, float, bool)) or value is None:
             cleaned[str(key)[:80]] = value

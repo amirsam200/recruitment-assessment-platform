@@ -192,10 +192,16 @@ export function CandidateExam({
   }, [state?.attempt.deadline_at, state?.attempt.paused_at, state?.attempt.status, load]);
 
   useEffect(() => {
-    const onVisibility = () => { void api.createEvent(attemptId, document.hidden ? "TAB_HIDDEN" : "TAB_VISIBLE"); };
+    // Visibility telemetry belongs to the active exam window only. The HR
+    // report must not accumulate tab events after submission or timeout.
+    if (state?.attempt.status !== "IN_PROGRESS") return;
+    const onVisibility = () => {
+      if (state.attempt.status !== "IN_PROGRESS") return;
+      void api.createEvent(attemptId, document.hidden ? "TAB_HIDDEN" : "TAB_VISIBLE");
+    };
     document.addEventListener("visibilitychange", onVisibility);
     return () => document.removeEventListener("visibilitychange", onVisibility);
-  }, [attemptId]);
+  }, [attemptId, state?.attempt.status]);
 
   useEffect(() => {
     if (state?.attempt.status !== "IN_PROGRESS") return;
