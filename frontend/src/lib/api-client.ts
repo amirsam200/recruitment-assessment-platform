@@ -53,6 +53,14 @@ import type {
   QuestionCategory,
   QuestionCategoryCreate,
   QuestionBankUsage,
+  HRFeatures,
+  KnowledgeDocument,
+  QuestionSuggestion,
+  QuestionSuggestionAccept,
+  QuestionSuggestionAcceptResponse,
+  QuestionSuggestionStatus,
+  QuestionSuggestRequest,
+  QuestionSuggestResponse,
 } from "@/types/question-bank";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000/api/v1";
@@ -156,6 +164,16 @@ const API_ERROR_MESSAGES: Record<string, string> = {
   IMAGE_TOO_LARGE: "حجم تصویر بیش از حد مجاز است.",
   INVALID_IMAGE_FORMAT: "فرمت تصویر پشتیبانی نمی‌شود. از PNG، JPEG یا WebP استفاده کنید.",
   CSRF_ORIGIN_REJECTED: "درخواست از مبدأ مجاز ارسال نشده است. صفحه را تازه‌سازی و دوباره تلاش کنید.",
+  FEATURE_DISABLED: "این قابلیت آزمایشی فعال نیست.",
+  KNOWLEDGE_FILE_TYPE: "فقط فایل‌های ‎.txt و ‎.md پذیرفته می‌شوند.",
+  KNOWLEDGE_FILE_TOO_LARGE: "حجم سند باید حداکثر ۲۰۰ کیلوبایت باشد.",
+  KNOWLEDGE_FILE_ENCODING: "فایل باید متنی با کدگذاری UTF-8 باشد.",
+  KNOWLEDGE_FILE_REQUIRED: "یک فایل ‎.txt یا ‎.md انتخاب کنید.",
+  KNOWLEDGE_DOCUMENT_INVALID: "عنوان و متن سند الزامی است.",
+  KNOWLEDGE_DOCUMENT_NOT_FOUND: "سند دانش پیدا نشد.",
+  SUGGESTION_NOT_FOUND: "پیشنهاد سؤال پیدا نشد.",
+  SUGGESTION_ALREADY_DECIDED: "درباره‌ی این پیشنهاد قبلاً تصمیم گرفته شده است.",
+  INVALID_SUGGESTION_EDIT: "سؤال ویرایش‌شده معتبر نیست؛ متن، گزینه‌ها و پاسخ درست را بررسی کنید.",
   HTTP_ERROR: "درخواست معتبر نیست. لطفاً اطلاعات واردشده را بررسی کنید.",
   INTERNAL_ERROR: "خطای غیرمنتظره‌ای در سرور رخ داد. لطفاً کمی بعد دوباره تلاش کنید.",
   NETWORK_ERROR: "ارتباط با سرور برقرار نشد. اتصال اینترنت و در دسترس بودن سامانه را بررسی کنید.",
@@ -453,6 +471,51 @@ export const api = {
         difficulty: options?.difficulty ?? "MEDIUM",
         skill: options?.skill ?? null,
       }),
+    }),
+
+  // HR feature flags and the question author agent (Spec 11, post-MVP experiment)
+  getHRFeatures: () =>
+    request<HRFeatures>("/hr/features"),
+
+  getKnowledgeDocuments: () =>
+    request<KnowledgeDocument[]>("/hr/knowledge/documents"),
+
+  createKnowledgeDocument: (title: string, text: string) =>
+    request<KnowledgeDocument>("/hr/knowledge/documents", {
+      method: "POST",
+      body: JSON.stringify({ title, text }),
+    }),
+
+  uploadKnowledgeDocument: (file: File, title?: string) => {
+    const form = new FormData();
+    form.append("file", file);
+    if (title) form.append("title", title);
+    return request<KnowledgeDocument>("/hr/knowledge/documents", { method: "POST", body: form });
+  },
+
+  deactivateKnowledgeDocument: (documentId: string) =>
+    request<KnowledgeDocument>("/hr/knowledge/documents/" + encodeURIComponent(documentId), {
+      method: "DELETE",
+    }),
+
+  suggestQuestions: (payload: QuestionSuggestRequest) =>
+    request<QuestionSuggestResponse>("/hr/question-author/suggest", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  getQuestionSuggestions: (status: QuestionSuggestionStatus = "PENDING") =>
+    request<QuestionSuggestion[]>("/hr/question-author/suggestions?status=" + encodeURIComponent(status)),
+
+  acceptQuestionSuggestion: (suggestionId: string, payload: QuestionSuggestionAccept) =>
+    request<QuestionSuggestionAcceptResponse>("/hr/question-author/suggestions/" + encodeURIComponent(suggestionId) + "/accept", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  rejectQuestionSuggestion: (suggestionId: string) =>
+    request<QuestionSuggestion>("/hr/question-author/suggestions/" + encodeURIComponent(suggestionId) + "/reject", {
+      method: "POST",
     }),
 
   // HR Candidates
