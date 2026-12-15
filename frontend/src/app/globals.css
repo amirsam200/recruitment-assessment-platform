@@ -710,6 +710,7 @@ a { color: inherit; }
 .agent-planner{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
 .agent-fallback-note{color:var(--muted);font-size:10px}
 .agent-planner-badge{padding:7px 11px;border:1px solid #cfe7e3;border-radius:999px;background:var(--accent-soft);color:var(--accent-dark);font-size:10px;font-weight:800}
+.agent-privacy-warning{margin:10px 0;padding:10px 12px;border:1px solid var(--warning-border,var(--border));border-radius:10px;background:var(--warning-soft);color:var(--warning);font-size:11px;line-height:1.9}
 .agent-samples-wrap{display:grid;gap:8px;margin:12px 0}
 .agent-samples-label{font-size:11px;font-weight:800;color:var(--muted)}
 .agent-samples{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
