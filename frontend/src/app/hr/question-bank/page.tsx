@@ -243,6 +243,11 @@ export default function QuestionBankPage() {
 
   async function submitQuestion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const scoreValue = Number(score);
+    if (!Number.isInteger(scoreValue) || scoreValue <= 0) {
+      setError("بارم سؤال باید عدد صحیح مثبت باشد.");
+      return;
+    }
     setSaving(true);
     setError("");
     setNotice("");
@@ -260,7 +265,7 @@ export default function QuestionBankPage() {
       const payload: QuestionBankItemCreate = {
         text: questionText.trim(),
         image_url: imageUrl,
-        score: Number(score),
+        score: scoreValue,
         options: options.map((text, index) => ({
           text: text.trim(),
           image_url: optionImageUrlsForSave[index],
@@ -506,7 +511,7 @@ export default function QuestionBankPage() {
             <div className="grid question-bank-fields-grid" style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 12 }}>
               <div className="field">
                 <label htmlFor="bank-score">بارم پیشنهادی</label>
-                <input id="bank-score" type="number" min="0.01" step="0.01" value={score} onChange={e => setScore(e.target.value)} required />
+                <input id="bank-score" type="number" min="1" step="1" value={score} onChange={e => setScore(e.target.value)} required />
               </div>
               <div className="field">
                 <label htmlFor="bank-difficulty">سطح دشواری</label>

@@ -154,10 +154,10 @@ const [optionImageUploading, setOptionImageUploading] = useState<boolean[]>([
     }
 
     if (
-      !Number.isFinite(scoreValue) ||
+      !Number.isInteger(scoreValue) ||
       scoreValue <= 0
     ) {
-      setError("امتیاز سؤال باید عددی مثبت باشد.");
+      setError("بارم سؤال باید عدد صحیح مثبت باشد.");
       return;
     }
 
@@ -287,8 +287,8 @@ const [optionImageUploading, setOptionImageUploading] = useState<boolean[]>([
               <input
                 id="score"
                 type="number"
-                min="0.01"
-                step="any"
+                min="1"
+                step="1"
                 value={score}
                 onChange={(event) => setScore(event.target.value)}
                 required

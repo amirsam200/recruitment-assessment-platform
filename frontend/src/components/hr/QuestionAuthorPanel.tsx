@@ -65,8 +65,8 @@ function SuggestionCard({
 
   async function accept() {
     const scoreValue = Number(score);
-    if (!Number.isFinite(scoreValue) || scoreValue <= 0) {
-      setError("نمره باید عددی بزرگ‌تر از صفر باشد.");
+    if (!Number.isInteger(scoreValue) || scoreValue <= 0) {
+      setError("بارم سؤال باید عدد صحیح مثبت باشد.");
       return;
     }
     const payload: QuestionSuggestionAccept = { score: scoreValue };
@@ -175,7 +175,7 @@ function SuggestionCard({
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "end" }}>
         <div className="field" style={{ width: 110 }}>
           <label htmlFor={`suggestion-score-${suggestion.id}`}>نمره</label>
-          <input id={`suggestion-score-${suggestion.id}`} type="number" min="0.25" step="0.25" value={score} onChange={e => setScore(e.target.value)} />
+          <input id={`suggestion-score-${suggestion.id}`} type="number" min="1" step="1" value={score} onChange={e => setScore(e.target.value)} />
         </div>
         <div className="field" style={{ minWidth: 180 }}>
           <label htmlFor={`suggestion-category-${suggestion.id}`}>دسته‌بندی</label>

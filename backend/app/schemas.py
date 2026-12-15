@@ -1,11 +1,21 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, model_validator
 
 from .enums import AttemptStatus, EventType, ExamStatus, HRDecisionValue, RecordingType
+
+
+def _whole_number(value: Decimal) -> Decimal:
+    if value != value.to_integral_value():
+        raise ValueError("score must be a positive whole number")
+    return value
+
+
+# FR-02: a question score is a positive integer (stored as numeric).
+QuestionScore = Annotated[Decimal, Field(gt=0), AfterValidator(_whole_number)]
 
 
 class APIModel(BaseModel):
@@ -194,7 +204,7 @@ class OptionOut(APIModel):
 class QuestionCreate(BaseModel):
     text: str = Field(min_length=1)
     image_url: str | None = None
-    score: Decimal = Field(gt=0)
+    score: QuestionScore
     options: list[OptionCreate] = Field(min_length=2, max_length=6)
     correct_option_index: int = Field(ge=0, le=5)
 
@@ -212,7 +222,7 @@ class QuestionCreate(BaseModel):
 class QuestionUpdate(BaseModel):
     text: str | None = Field(default=None, min_length=1)
     image_url: str | None = None
-    score: Decimal | None = Field(default=None, gt=0)
+    score: QuestionScore | None = None
     options: list[OptionCreate] | None = Field(default=None, min_length=2, max_length=6)
     correct_option_index: int | None = Field(default=None, ge=0, le=5)
 
@@ -285,7 +295,7 @@ class QuestionBankOptionOut(APIModel):
 class QuestionBankItemCreate(BaseModel):
     text: str = Field(min_length=1, max_length=20000)
     image_url: str | None = None
-    score: Decimal = Field(gt=0)
+    score: QuestionScore
     options: list[QuestionBankOptionCreate] = Field(min_length=2, max_length=6)
     correct_option_index: int = Field(ge=0, le=5)
     category_id: UUID | None = None
@@ -311,7 +321,7 @@ class QuestionBankItemCreate(BaseModel):
 class QuestionBankItemUpdate(BaseModel):
     text: str | None = Field(default=None, min_length=1, max_length=20000)
     image_url: str | None = None
-    score: Decimal | None = Field(default=None, gt=0)
+    score: QuestionScore | None = None
     options: list[QuestionBankOptionCreate] | None = Field(default=None, min_length=2, max_length=6)
     correct_option_index: int | None = Field(default=None, ge=0, le=5)
     category_id: UUID | None = None
@@ -710,7 +720,7 @@ class QuestionSuggestionAccept(BaseModel):
     text: str | None = Field(default=None, max_length=20000)
     options: list[str] | None = Field(default=None, min_length=2, max_length=6)
     correct_option_index: int | None = Field(default=None, ge=0, le=5)
-    score: Decimal = Field(gt=0)
+    score: QuestionScore
     category_id: UUID | None = None
     difficulty: Literal["EASY", "MEDIUM", "HARD"] | None = None
     skill: str | None = Field(default=None, max_length=120)

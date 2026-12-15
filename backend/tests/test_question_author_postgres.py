@@ -161,7 +161,7 @@ def test_question_author_end_to_end_isolation_accept_and_reject(monkeypatch):
 
                 # AC8: accept creates a bank item identical to manual creation; second accept 409.
                 accepted = await client.post(f"/api/v1/hr/question-author/suggestions/{sid}/accept",
-                                             json={"score": "2.5"})
+                                             json={"score": "2"})
                 assert accepted.status_code == 200, accepted.text
                 item = accepted.json()["bank_item"]
                 assert accepted.json()["suggestion"]["status"] == "ACCEPTED"
@@ -169,7 +169,7 @@ def test_question_author_end_to_end_isolation_accept_and_reject(monkeypatch):
                 assert [o["text"] for o in item["options"]] == QUESTION["options"]
                 assert [o["display_order"] for o in item["options"]] == [1, 2, 3, 4]
                 assert [o["is_correct"] for o in item["options"]] == [True, False, False, False]
-                assert Decimal(item["score"]) == Decimal("2.5") and item["skill"] == "انبارداری"
+                assert Decimal(item["score"]) == Decimal("2") and item["skill"] == "انبارداری"
                 async with session_factory() as db:
                     bank = await db.get(QuestionBankItem, item["id"])
                     assert bank.organization_id == user_a.organization_id and bank.created_by == user_a.id
