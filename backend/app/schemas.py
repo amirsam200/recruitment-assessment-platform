@@ -116,6 +116,25 @@ class SupportHealthOut(BaseModel):
     storage_backend: str
     storage_configuration: str
     storage_access: str
+    # Spec 10: engine and model name only; never key, base URL or other secrets.
+    ai_engine: Literal["rules", "provider"]
+    ai_provider_configured: bool
+    ai_model: str | None = None
+
+
+class SupportActivityEventOut(BaseModel):
+    occurred_at: datetime
+    type: str
+    attempt_ref: str  # first 8 chars of the attempt id
+
+
+class SupportActivityOut(BaseModel):
+    window_hours: int
+    checked_at: datetime
+    attempts_by_status: dict[str, int]
+    recordings_by_status: dict[str, int]
+    operational_event_counts: dict[str, int]
+    recent: list[SupportActivityEventOut]
 
 
 class SupportEventOut(BaseModel):
