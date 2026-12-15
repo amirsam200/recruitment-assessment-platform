@@ -376,7 +376,7 @@ export function CandidateExam({
           </div>
 
           {!recorder.state.cameraActive && !recorder.state.screenActive &&
-            (!initialStreams || Boolean(recorder.error)) && state.attempt.status === "IN_PROGRESS" && (
+            (!initialStreams || Boolean(recorder.error || error)) && state.attempt.status === "IN_PROGRESS" && (
             <div className="warning" style={{ marginBottom: 14 }}>
               <div>{recorder.error || "برای ادامه آزمون، به دلیل بارگذاری مجدد صفحه باید ضبط دوربین و صفحه‌نمایش دوباره فعال شود."}</div>
               <button className="btn primary" style={{ marginTop: 10 }} disabled={recorder.starting} onClick={() => void (async () => {
