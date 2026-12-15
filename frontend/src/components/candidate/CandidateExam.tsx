@@ -7,6 +7,41 @@ import { useCameraPresenceMonitor } from "@/components/candidate/useCameraPresen
 import { BrandLogo } from "@/components/brand-logo";
 import type { AttemptStateOut } from "@/types/api";
 
+function getCompletionCopy(status: string) {
+  switch (status) {
+    case "SUBMITTED":
+      return {
+        title: "آزمون با موفقیت ارسال شد",
+        message: "پاسخ‌های ثبت‌شده شما دریافت شده‌اند. این تلاش دیگر قابل ویرایش یا ادامه نیست.",
+        tone: "success",
+      };
+    case "TIMED_OUT":
+      return {
+        title: "زمان آزمون به پایان رسید",
+        message: "زمان مجاز آزمون تمام شده است. پاسخ‌هایی که تا آن لحظه ثبت کرده‌اید حفظ شده‌اند.",
+        tone: "warning",
+      };
+    case "INTERRUPTED":
+      return {
+        title: "آزمون متوقف شد",
+        message: "امکان بازیابی ضبط در مهلت تعیین‌شده فراهم نشد. پاسخ‌های ثبت‌شده تا پیش از توقف حفظ شده‌اند.",
+        tone: "warning",
+      };
+    case "CANCELLED":
+      return {
+        title: "این آزمون لغو شده است",
+        message: "این تلاش به دلیل لغو آزمون قابل ادامه نیست. برای اطلاع از وضعیت بعدی با برگزارکننده تماس بگیرید.",
+        tone: "neutral",
+      };
+    default:
+      return {
+        title: "امکان ادامه آزمون وجود ندارد",
+        message: "وضعیت این تلاش اجازه ادامه آزمون را نمی‌دهد. برای پیگیری با برگزارکننده تماس بگیرید.",
+        tone: "neutral",
+      };
+  }
+}
+
 function formatTime(seconds: number) {
   const s = Math.max(0, seconds);
   const mm = Math.floor(s / 60).toString().padStart(2, "0");
@@ -59,7 +94,7 @@ export function CandidateExam({
     }
   }, [attemptId, recorder.stopAndCompleteAll]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { setOnline(navigator.onLine); void load(); }, [load]);
 
   useEffect(() => {
     const poll = window.setInterval(() => { if (!sessionLost) void load(); }, 5000);
@@ -67,8 +102,8 @@ export function CandidateExam({
   }, [load]);
 
   useEffect(() => {
-    const handleOnline = () => { setOnline(true); void api.createEvent(attemptId, "NETWORK_ONLINE"); };
-    const handleOffline = () => { setOnline(false); void api.createEvent(attemptId, "NETWORK_OFFLINE"); };
+    const handleOnline = () => { setOnline(true); void api.createEvent(attemptId, "NETWORK_ONLINE").catch(() => undefined); };
+    const handleOffline = () => { setOnline(false); void api.createEvent(attemptId, "NETWORK_OFFLINE").catch(() => undefined); };
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
     return () => {
@@ -217,7 +252,8 @@ export function CandidateExam({
       skipInFlight.current ||
       !state?.current_question ||
       state.attempt.status !== "IN_PROGRESS" ||
-      state.attempt.paused_at
+      state.attempt.paused_at ||
+      !online
     ) return;
     if (!recorder.state.cameraActive || !recorder.state.screenActive) {
       setError("تا زمان فعال‌شدن هر دو ضبط دوربین و صفحه‌نمایش، امکان عبور از سؤال وجود ندارد.");
@@ -275,20 +311,37 @@ export function CandidateExam({
     <div className="candidate-exam-page">
       <div className="candidate-exam-shell">
         <header className="candidate-exam-topbar"><BrandLogo compact /></header>
-        <div className="candidate-exam-panel"><div className="error">{error || "آزمون در دسترس نیست."}</div></div>
+        <div className="candidate-exam-panel"><div className="error">{error || "آزمون در دسترس نیست."}</div><button className="btn secondary" disabled={!online} onClick={() => { setLoading(true); setError(""); void load(); }}>تلاش دوباره برای دریافت وضعیت آزمون</button></div>
       </div>
     </div>
   );
 
   if (state.attempt.status !== "IN_PROGRESS") {
+    const completion = getCompletionCopy(state.attempt.status);
     return (
       <div className="candidate-exam-page">
         <div className="candidate-exam-shell">
-          <header className="candidate-exam-topbar"><BrandLogo compact /></header>
-          <div className="candidate-exam-panel">
-            <h1 className="title">آزمون پایان یافت</h1>
-            <div className="success">وضعیت نهایی: {state.attempt.status}</div>
-            <p className="subtitle">پاسخ‌ها و نتیجه در سمت سرور ثبت شده‌اند. این صفحه قابل ادامه دادن نیست.</p>
+          <header className="candidate-exam-topbar"><BrandLogo compact /><span className="pill">درگاه داوطلب</span></header>
+          <div className="candidate-exam-panel candidate-completion-panel">
+            <div className={`candidate-completion-mark ${completion.tone}`} aria-hidden="true">
+              {completion.tone === "success" ? "✓" : completion.tone === "warning" ? "!" : "i"}
+            </div>
+            <div className="candidate-completion-copy">
+              <h1 className="title">{completion.title}</h1>
+              <p className="subtitle">{completion.message}</p>
+            </div>
+            <div className={`candidate-completion-status ${completion.tone}`}>
+              وضعیت: {state.attempt.status === "SUBMITTED" ? "ارسال‌شده" :
+                state.attempt.status === "TIMED_OUT" ? "پایان مهلت" :
+                state.attempt.status === "INTERRUPTED" ? "متوقف‌شده" :
+                state.attempt.status === "CANCELLED" ? "لغوشده" : "غیرفعال"}
+            </div>
+            <div className="candidate-completion-summary">
+              <div><span>تعداد سؤال‌ها</span><strong>{state.total_questions.toLocaleString("fa-IR")}</strong></div>
+              <div><span>پاسخ‌های ثبت‌شده</span><strong>{state.answers.length.toLocaleString("fa-IR")}</strong></div>
+              <div><span>بی‌پاسخ</span><strong>{Math.max(0, state.total_questions - state.answers.length).toLocaleString("fa-IR")}</strong></div>
+            </div>
+            <p className="candidate-completion-footnote">نتیجه ارزیابی از طریق برگزارکننده آزمون پیگیری می‌شود. این صفحه را می‌توانید ببندید.</p>
           </div>
         </div>
       </div>
@@ -309,7 +362,7 @@ export function CandidateExam({
                 <span className={`pill ${online ? "ok" : "bad"}`}>شبکه: {online ? "متصل" : "آفلاین"}</span>
               </div>
             </div>
-            <div className="timer">{formatTime(secondsLeft)}</div>
+            <div className={`timer ${secondsLeft <= 60 ? "urgent" : ""}`} role="timer" aria-label={`زمان باقی‌مانده ${formatTime(secondsLeft)}`}>{formatTime(secondsLeft)}</div>
           </div>
 
           {!recorder.state.cameraActive && !recorder.state.screenActive && !initialStreams && state.attempt.status === "IN_PROGRESS" && (
@@ -335,10 +388,11 @@ export function CandidateExam({
             </div>
           )}
 
+          {!online && <div className="warning" role="alert" style={{ marginBottom: 14 }}>اتصال اینترنت قطع است. تا برقراری مجدد ارتباط، پاسخ‌ها ثبت نمی‌شوند.</div>}
           {recorder.error && <div className="error" style={{ marginBottom: 14 }}>{recorder.error}</div>}
           {error && <div className="error" style={{ marginBottom: 14 }}>{error}</div>}
 
-          <div className="candidate-question-progress"><div style={{ width: `${Math.min(100, progressedQuestions / Math.max(1, totalQuestions) * 100)}%` }} /></div>
+          <div className="candidate-progress-wrap"><div className="candidate-progress-meta"><span>پیشرفت آزمون</span><strong>{current ? `${(current.position + 1).toLocaleString("fa-IR")} از ${totalQuestions.toLocaleString("fa-IR")}` : totalQuestions.toLocaleString("fa-IR")}</strong></div><div className="candidate-question-progress" role="progressbar" aria-label="پیشرفت آزمون" aria-valuemin={0} aria-valuemax={totalQuestions} aria-valuenow={Math.min(totalQuestions, progressedQuestions + (current ? 1 : 0))}><div style={{ width: `${Math.min(100, (progressedQuestions + (current ? 1 : 0)) / Math.max(1, totalQuestions) * 100)}%` }} /></div><div className="candidate-progress-meta"><span>پاسخ‌های ثبت‌شده</span><strong>{answered.toLocaleString("fa-IR")} از {totalQuestions.toLocaleString("fa-IR")}</strong></div></div>
 
           {current ? (
             <div style={{ marginTop: 22 }}>
@@ -362,7 +416,7 @@ export function CandidateExam({
                   <button
                     key={option.id}
                     className={`candidate-answer-option ${current.selected_option_id === option.id ? "selected" : ""}`}
-                    disabled={saving}
+                    disabled={saving || !online || Boolean(state.attempt.paused_at) || !recorder.state.cameraActive || !recorder.state.screenActive}
                     onClick={() => void choose(option.id)}
                     style={{
                       display: "flex",
@@ -396,7 +450,7 @@ export function CandidateExam({
               </div>
               <p className="muted" style={{ marginTop: 14 }}>با انتخاب گزینه، پاسخ همان لحظه در سرور ذخیره می‌شود و به سؤال بعدی می‌روید.</p>
               <div className="actions" style={{ marginTop: 14 }}>
-                <button className="btn secondary" disabled={saving || submitting || Boolean(state.attempt.paused_at) || !recorder.state.cameraActive || !recorder.state.screenActive} onClick={() => void skipCurrent()}>
+                <button className="btn secondary" disabled={saving || submitting || !online || Boolean(state.attempt.paused_at) || !recorder.state.cameraActive || !recorder.state.screenActive} onClick={() => void skipCurrent()}>
                   عبور از این سؤال بدون پاسخ
                 </button>
               </div>
@@ -405,7 +459,7 @@ export function CandidateExam({
             <div className="success" style={{ marginTop: 22 }}>به آخرین سؤال رسیده‌اید.</div>
           )}
           <div className="actions" style={{ marginTop: 18 }}>
-            <button className="btn primary" disabled={submitting || saving} onClick={() => void submit()}>
+            <button className="btn primary" disabled={submitting || saving || !online} onClick={() => void submit()}>
               {submitting ? "در حال ثبت نهایی و تکمیل ضبط..." : "پایان آزمون"}
             </button>
             <span className="muted">سؤال‌های بی‌پاسخ: {Math.max(0, totalQuestions - answered).toLocaleString("fa-IR")}</span>
