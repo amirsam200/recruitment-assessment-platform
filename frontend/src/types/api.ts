@@ -242,7 +242,9 @@ export interface AgentEvidence {
 }
 
 export interface AgentInvestigationOut {
-  planner: "rules";
+  planner: "rules" | "llm";
+  model: string | null;
+  fallback_reason: string | null;
   goal: string | null;
   supported: boolean;
   steps: AgentStep[];
