@@ -561,7 +561,11 @@ async def start_recording(
     close_open_recordings(abandoned, now)
     # A browser reload can abandon an open segment before its track-ended event
     # reaches the server. Treat that server-observed orphan as an interruption.
-    if abandoned and pause_attempt(attempt, now):
+    if abandoned:
+        # The first orphaned stream establishes the shared pause timestamp.
+        # Still record each stream type independently when the second start
+        # request discovers its own abandoned segment during the same reload.
+        pause_attempt(attempt, now)
         interruption_type = (
             EventType.CAMERA_INTERRUPTED
             if payload.type == RecordingType.CAMERA
