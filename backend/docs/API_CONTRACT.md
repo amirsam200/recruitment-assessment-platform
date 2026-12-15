@@ -23,6 +23,14 @@ Operations Admin uses a separate account table and cookie; the HR cookie is not 
 
 The initial System Admin is bootstrapped only when `OPS_ADMIN_USERNAME` and `OPS_ADMIN_PASSWORD` are configured. These credentials must be unique and strong; they are not the HR administrator credentials. Organization membership is enforced by Backend queries for exam and HR review resources. HR users in the same organization share access to that organization's exams.
 
+## Technical support (TECH_SUPPORT only)
+
+All three routes require an operations session with role `TECH_SUPPORT`: `OPS_ADMIN` receives 403 `SUPPORT_FORBIDDEN`; anonymous requests and the HR cookie receive 401 `OPS_AUTH_REQUIRED`. All are read-only.
+
+- `GET /ops/support/health` returns `checked_at`, `application`, `database`, `storage_backend`, `storage_configuration`, `storage_access`, and (Spec 10) `ai_engine` (`"rules"` | `"provider"`), `ai_provider_configured` (bool) and `ai_model` (the configured model name only when `ai_engine="provider"`, else `null`). It never returns the API key, AI base URL, `DATABASE_URL`, `SECRET_KEY` or filesystem paths.
+- `GET /ops/support/events?limit=1..200` returns the in-memory error buffer (`error_id`, `occurred_at`, `method`, `route`, `exception_type`).
+- `GET /ops/support/activity?hours=1..168` (default 24, Spec 10) returns `window_hours`, `checked_at`, `attempts_by_status` (IN_PROGRESS, SUBMITTED, TIMED_OUT, INTERRUPTED, CANCELLED: raw DB status of attempts whose `finished_at`, or `started_at` for IN_PROGRESS, falls in the window), `recordings_by_status` (INCOMPLETE, INTERRUPTED recordings of those attempts), `operational_event_counts` (only CAMERA_INTERRUPTED, SCREEN_INTERRUPTED, RECORDING_RESUMED, NETWORK_OFFLINE, NETWORK_ONLINE, REENTERED, CONCURRENT_SESSION_BLOCKED) and `recent` (latest 50 of those events: `occurred_at`, `type`, `attempt_ref` = first 8 characters of the attempt id). The response is global across organizations and contains no organization or exam title, candidate name/email/phone, score, decision, question/option/answer/key text, link token, recording path or event metadata.
+
 ## HR Exam Management
 
 - `POST /exams`
@@ -191,13 +199,15 @@ After successful identity verification, the backend sets an HttpOnly candidate s
 ## HR investigator agent (Spec 08)
 
 - `POST /api/v1/hr/agent/investigate` requires an HR session (401 when unauthenticated) and ownership of the requested exam (404 otherwise).
-- The endpoint is read-only. It loads an exam snapshot and executes an allowlisted rule-based planner; it performs no DB writes and makes no external network call.
+- The endpoint is read-only. It loads an exam snapshot and executes an allowlisted planner; it performs no DB writes. With `AI_ENGINE=provider` and a configured key the LLM planner (Spec 09) makes one chat-completion call per planner turn; otherwise no external network call is made.
 - Request: `{ "exam_id": "<uuid>", "question": "<Persian investigation question>" }`; question length is 1–500 characters.
-- Response contains `planner: "rules"`, goal, supported flag, plan/act/observe/replan/finish steps, a Persian answer, evidence rows and a mandatory human-review disclaimer.
+- Response contains `planner: "rules" | "llm"`, `model` (string, the configured `AI_MODEL` when the LLM planner produced the result, else `null`), `fallback_reason` (`null`, or a short English code such as `invalid_json`, `unknown_tool`, `bad_args`, `http_error`, `timeout`, `budget_exceeded`, `verdict_text`, `invented_number` when the LLM planner failed and the result was produced by the rules; then `planner` is `"rules"`), goal, supported flag, plan/act/observe/replan/finish steps, a Persian answer, evidence rows and a mandatory human-review disclaimer.
 - Each evidence row includes the current `decision` (`ACCEPT`, `REJECT`, `NEEDS_REVIEW`, or `null` when no HR decision is recorded); this is read-only snapshot data and is not changed by the agent.
 - Unsupported questions return `supported=false`, no evidence and no fabricated metrics.
-- Candidate name is returned only to the authenticated owning HR user for display. It is not sent to a language model; no LLM planner is implemented in this version.
-- The UI must label the planner as rule-based and must not describe its prioritization as a cheating verdict or hiring recommendation.
+- Candidate name is returned only to the authenticated owning HR user for display. It is never sent to a language model: the LLM planner sees only refs (`A1`, `A2`, … mapped server-side) with status, score_pct, recording, event_counts, event_total, gap_ms and decision, plus the HR question and goal kind.
+- After all guards pass, every ref (`A1`, `A2`, …) in the model's `answer_fa` and step texts is replaced server-side with the candidate name from the snapshot; a ref that does not exist triggers the rules fallback (`bad_args`). The model itself never receives names.
+- Evidence is always built by the backend from the validated picks; model text never becomes evidence. Unsupported questions never call the model.
+- The UI must label the planner (rule-based or language model with its model name), show a note when `fallback_reason` is set, and must not describe its prioritization as a cheating verdict or hiring recommendation.
 
 
 ## HR executive dashboard analytics

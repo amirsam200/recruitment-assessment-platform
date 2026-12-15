@@ -39,7 +39,13 @@ const statusLabels: Record<string, string> = {
   Cancelled: "لغوشده",
 };
 
-const PLANNER_LABEL = "برنامه‌ریز: قانون‌محور (بدون مدل زبانی)";
+const PLANNER_LABEL = "برنامه‌ریز: قانون‌محور، بدون مدل زبانی";
+const FALLBACK_NOTE = "مدل در دسترس نبود؛ نتیجه با قوانین ثابت تولید شد";
+
+function plannerLabel(result: AgentInvestigationOut | null): string {
+  if (result?.planner === "llm") return `برنامه‌ریز: مدل زبانی (${result.model ?? ""})`;
+  return PLANNER_LABEL;
+}
 const DISCLAIMER = "این فهرست پیشنهاد بازبینی است، نه حکم. رخداد نشانه‌ی بازبینی است نه اثبات تقلب؛ تصمیم با HR است.";
 
 export default function InvestigatorAgent({ examId }: { examId: string }) {
@@ -108,7 +114,10 @@ export default function InvestigatorAgent({ examId }: { examId: string }) {
           <h2 id="agent-title">ایجنت بازرس</h2>
           <p>یک سؤال تحقیقی بپرسید؛ ایجنت برنامه می‌چیند، با ابزارهای فقط‌خواندنی داده را بررسی می‌کند و در صورت نیاز برنامه را اصلاح می‌کند.</p>
         </div>
-        <span className="agent-planner-badge">{result ? (result.planner === "rules" ? PLANNER_LABEL : result.planner) : PLANNER_LABEL}</span>
+        <div className="agent-planner">
+          <span className="agent-planner-badge">{plannerLabel(result)}</span>
+          {result?.fallback_reason ? <small className="agent-fallback-note">{FALLBACK_NOTE}</small> : null}
+        </div>
       </div>
 
       <div className="agent-samples-wrap">
@@ -122,6 +131,7 @@ export default function InvestigatorAgent({ examId }: { examId: string }) {
         </div>
       </div>
 
+      <p className="agent-privacy-warning" role="note">برای حفظ حریم خصوصی، نام، ایمیل، شماره تماس یا شناسه داوطلب را در متن پرسش وارد نکنید. سامانه نام داوطلبان شناخته‌شده، ایمیل، شماره و شناسه‌های رایج را پیش از ارسال به مدل پالایش می‌کند؛ این پالایش تضمین شناسایی همه اطلاعات شخصی نیست.</p>
       <form className="hr-report-query-form" onSubmit={submit}>
         <input maxLength={500} value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="مثلاً کدام تلاش‌ها نیاز به بازبینی دارند؟" aria-label="سؤال تحقیقی" disabled={running} />
         <button className="btn primary" type="submit" disabled={!examId || !question.trim() || running}>{running ? "در حال بررسی..." : "شروع بررسی"}</button>

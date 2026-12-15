@@ -46,6 +46,14 @@ class Step:
     result: ToolResult | None = field(default=None, repr=False, compare=False)
 
 
+class PlannerFallback(Exception):
+    """Raised by a model planner; the runner restarts the investigation with RuleBasedPlanner."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason  # short English code, e.g. "invalid_json", "timeout"
+
+
 @dataclass(frozen=True)
 class Finish:
     answer_fa: str
@@ -56,7 +64,7 @@ class Finish:
 class Planner(Protocol):
     name: str
 
-    def next_step(self, goal: Goal, trace: list[Step]) -> Step | Finish: ...
+    async def next_step(self, goal: Goal, trace: list[Step]) -> Step | Finish: ...
 
 
 # --- goal classification (AC1) ---
@@ -130,7 +138,10 @@ class RuleBasedPlanner:
 
     name = "rules"
 
-    def next_step(self, goal: Goal, trace: list[Step]) -> Step | Finish:
+    async def next_step(self, goal: Goal, trace: list[Step]) -> Step | Finish:
+        return self.decide(goal, trace)
+
+    def decide(self, goal: Goal, trace: list[Step]) -> Step | Finish:
         if goal.kind is None:
             return Finish(UNSUPPORTED_FA, supported=False)
         if not any(s.kind == "plan" for s in trace):

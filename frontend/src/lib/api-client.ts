@@ -1,4 +1,4 @@
-import type { OperationsSupportUser, OperationsSupportUserCreate, SupportEvent, SupportHealth } from "@/types/ops";
+import type { OperationsSupportUser, OperationsSupportUserCreate, SupportActivity, SupportEvent, SupportHealth } from "@/types/ops";
 import type {
   AttemptStateOut,
   CandidateAttemptOut,
@@ -290,6 +290,9 @@ export const api = {
 
   getSupportEvents: (limit = 50) =>
     request<SupportEvent[]>("/ops/support/events?limit=" + String(limit)),
+
+  getSupportActivity: (hours = 24) =>
+    request<SupportActivity>("/ops/support/activity?hours=" + String(hours)),
 
   // HR Exams
   getExams: () =>

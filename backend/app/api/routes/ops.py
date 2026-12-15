@@ -19,6 +19,7 @@ from ...schemas import (
     OperationsHRUserOut,
     OperationsSupportUserCreate,
     OperationsSupportUserOut,
+    SupportActivityOut,
     SupportEventOut,
     SupportHealthOut,
     OperationsLoginRequest,
@@ -28,6 +29,8 @@ from ...schemas import (
 )
 from ...security import create_signed_session, hash_password, verify_password
 from ...security_controls import clear_login_failures, login_retry_after, record_failed_login
+from ...services.ai import provider_configured
+from ...services.support_activity import support_activity
 from ...support_events import recent_support_events
 
 router = APIRouter(prefix="/ops", tags=["operations"])
@@ -252,7 +255,20 @@ async def support_health(
         storage_backend=storage_backend,
         storage_configuration=storage_configuration,
         storage_access=storage_access,
+        ai_engine="provider" if settings.AI_ENGINE == "provider" else "rules",
+        ai_provider_configured=provider_configured(),
+        ai_model=settings.AI_MODEL if settings.AI_ENGINE == "provider" else None,
     )
+
+
+@router.get("/support/activity", response_model=SupportActivityOut)
+async def support_operational_activity(
+    hours: int = Query(default=24, ge=1, le=168),
+    user: SystemAdmin = Depends(get_current_technical_support),
+    db: AsyncSession = Depends(get_db),
+):
+    # Read-only, global (support is a system role) and content-blind (NFR-08).
+    return await support_activity(db, hours)
 
 
 @router.get("/support/events", response_model=list[SupportEventOut])

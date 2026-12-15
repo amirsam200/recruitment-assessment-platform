@@ -3,7 +3,16 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, ApiError } from "@/lib/api-client";
-import type { OperationsAdmin, SupportEvent, SupportHealth } from "@/types/ops";
+import { EVENT_LABELS_FA } from "@/lib/event-labels";
+import type {
+  OperationsAdmin,
+  SupportActivity,
+  SupportActivityAttemptStatus,
+  SupportActivityRecordingStatus,
+  SupportEvent,
+  SupportHealth,
+  SupportOperationalEventType,
+} from "@/types/ops";
 
 function statusLabel(value: string) {
   const labels: Record<string, string> = {
@@ -19,6 +28,42 @@ function statusLabel(value: string) {
     s3: "ذخیره‌سازی سازگار با S3",
   };
   return labels[value] || value;
+}
+
+const ATTEMPT_STATUS_FA: Record<SupportActivityAttemptStatus, string> = {
+  IN_PROGRESS: "در حال انجام",
+  SUBMITTED: "ارسال‌شده",
+  TIMED_OUT: "پایان زمان",
+  INTERRUPTED: "قطع‌شده",
+  CANCELLED: "لغوشده",
+};
+const RECORDING_STATUS_FA: Record<SupportActivityRecordingStatus, string> = {
+  INCOMPLETE: "ضبط ناقص",
+  INTERRUPTED: "ضبط قطع‌شده",
+};
+const ACTIVITY_WINDOWS = [24, 72, 168];
+
+function tehranTime(value: string) {
+  return new Date(value).toLocaleString("fa-IR", { timeZone: "Asia/Tehran" });
+}
+
+function aiLabel(health: SupportHealth) {
+  if (health.ai_engine === "rules") return "هوش مصنوعی: قانون‌محور";
+  const model = health.ai_model ? ` (${health.ai_model})` : "";
+  return `هوش مصنوعی: مدل زبانی${model} — ${health.ai_provider_configured ? "پیکربندی شده" : "پیکربندی نشده"}`;
+}
+
+function CountGroup({ title, items }: { title: string; items: Array<[string, number]> }) {
+  return (
+    <div className="card stack">
+      <strong>{title}</strong>
+      {items.map(([label, count]) => (
+        <div key={label} style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
+          <span className="muted">{label}</span><strong>{count.toLocaleString("fa-IR")}</strong>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 function statusClass(value: string) {
@@ -48,6 +93,8 @@ export default function TechnicalSupportPage() {
   }, [theme, themeReady]);
   const [health, setHealth] = useState<SupportHealth | null>(null);
   const [events, setEvents] = useState<SupportEvent[]>([]);
+  const [activity, setActivity] = useState<SupportActivity | null>(null);
+  const [windowHours, setWindowHours] = useState(24);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
@@ -56,18 +103,20 @@ export default function TechnicalSupportPage() {
     setRefreshing(true);
     setError("");
     try {
-      const [healthResult, eventResult] = await Promise.all([
+      const [healthResult, eventResult, activityResult] = await Promise.all([
         api.getSupportHealth(),
         api.getSupportEvents(100),
+        api.getSupportActivity(windowHours),
       ]);
       setHealth(healthResult);
       setEvents(eventResult);
+      setActivity(activityResult);
     } catch (err) {
       setError(err instanceof Error ? err.message : "دریافت وضعیت فنی ناموفق بود.");
     } finally {
       setRefreshing(false);
     }
-  }, []);
+  }, [windowHours]);
 
   useEffect(() => {
     let active = true;
@@ -137,11 +186,51 @@ export default function TechnicalSupportPage() {
               <div className="card stack"><span className="muted">نوع ذخیره‌سازی</span><strong>{statusLabel(health.storage_backend)}</strong></div>
               <div className="card stack"><span className="muted">پیکربندی ذخیره‌سازی</span><strong className={statusClass(health.storage_configuration)}>{statusLabel(health.storage_configuration)}</strong></div>
               <div className="card stack"><span className="muted">دسترسی ذخیره‌سازی</span><strong className={statusClass(health.storage_access)}>{statusLabel(health.storage_access)}</strong></div>
+              <div className="card stack"><span className="muted">موتور AI</span><strong>{aiLabel(health)}</strong></div>
             </div>
           ) : <p className="muted">وضعیت فنی هنوز دریافت نشده است.</p>}
           <p className="muted" style={{ margin: 0, fontSize: 12, lineHeight: 1.8 }}>
             برای ذخیره‌سازی S3، این نسخه وجود تنظیمات را نشان می‌دهد و اتصال زنده به سرویس یا سلامت Bucket را ادعا نمی‌کند.
           </p>
+        </section>
+
+        <section className="card stack" aria-labelledby="support-activity-title">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+            <h2 id="support-activity-title" className="title" style={{ margin: 0 }}>
+              {windowHours === 24 ? "فعالیت عملیاتی ۲۴ ساعت اخیر" : `فعالیت عملیاتی ${windowHours.toLocaleString("fa-IR")} ساعت اخیر`}
+            </h2>
+            <label className="muted" style={{ fontSize: 12, display: "flex", gap: 6, alignItems: "center" }}>
+              بازه
+              <select value={windowHours} onChange={event => setWindowHours(Number(event.target.value))} disabled={refreshing}>
+                {ACTIVITY_WINDOWS.map(hours => <option key={hours} value={hours}>{hours.toLocaleString("fa-IR")} ساعت</option>)}
+              </select>
+            </label>
+          </div>
+          <p className="muted" style={{ margin: 0, fontSize: 12, lineHeight: 1.8 }}>
+            فقط شمارش وضعیت‌ها و رخدادهای قطع ضبط، شبکه و ورود مجدد از پایگاه داده نمایش داده می‌شود؛ نام آزمون، اطلاعات داوطلب، نمره، تصمیم و محتوای آزمون در این بخش وجود ندارد.
+          </p>
+          {activity ? (
+            <>
+              <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12 }}>
+                <CountGroup title="وضعیت تلاش‌ها" items={(Object.keys(ATTEMPT_STATUS_FA) as SupportActivityAttemptStatus[]).map(key => [ATTEMPT_STATUS_FA[key], activity.attempts_by_status[key] ?? 0])} />
+                <CountGroup title="ضبط ناقص/قطع‌شده" items={(Object.keys(RECORDING_STATUS_FA) as SupportActivityRecordingStatus[]).map(key => [RECORDING_STATUS_FA[key], activity.recordings_by_status[key] ?? 0])} />
+                <CountGroup title="رخدادهای قطع ضبط/شبکه/ورود مجدد" items={(Object.keys(activity.operational_event_counts) as SupportOperationalEventType[]).map(key => [EVENT_LABELS_FA[key], activity.operational_event_counts[key]])} />
+              </div>
+              <div style={{ overflowX: "auto" }}>
+                <table>
+                  <thead><tr><th>زمان (تهران)</th><th>رخداد</th><th>شناسه کوتاه تلاش</th></tr></thead>
+                  <tbody>
+                    {activity.recent.map((item, index) => <tr key={`${item.occurred_at}-${item.attempt_ref}-${index}`}>
+                      <td>{tehranTime(item.occurred_at)}</td>
+                      <td>{EVENT_LABELS_FA[item.type]}</td>
+                      <td dir="ltr"><code>{item.attempt_ref}</code></td>
+                    </tr>)}
+                    {activity.recent.length === 0 && <tr><td colSpan={3} className="muted">در این بازه رخداد عملیاتی ثبت نشده است.</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          ) : <p className="muted">فعالیت عملیاتی هنوز دریافت نشده است.</p>}
         </section>
 
         <section className="card stack">

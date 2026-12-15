@@ -4,10 +4,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { api, ApiError, getApiBase, getImageUrl } from "@/lib/api-client";
 import type { AttemptDetailOut, AttemptStatus, EventType, HRDecisionValue, RecordingType } from "@/types/api";
+import { EVENT_LABELS_FA } from "@/lib/event-labels";
 import type { ExamDetail } from "@/types/hr";
 
 const statuses: Record<AttemptStatus,string> = { NOT_STARTED:"شروع‌نشده", IN_PROGRESS:"در حال انجام", SUBMITTED:"تحویل‌شده", TIMED_OUT:"اتمام زمان", INTERRUPTED:"قطع‌شده", CANCELLED:"لغوشده" };
-const events: Record<EventType,string> = { TAB_HIDDEN:"خروج از تب آزمون",TAB_VISIBLE:"بازگشت به تب آزمون",COPY:"کپی متن",PASTE:"چسباندن متن",CUT:"برش متن",IDLE_STARTED:"شروع عدم فعالیت",IDLE_ENDED:"پایان عدم فعالیت",FULLSCREEN_EXIT:"خروج از تمام‌صفحه",CAMERA_INTERRUPTED:"قطع دوربین",SCREEN_INTERRUPTED:"قطع اشتراک صفحه",RECORDING_RESUMED:"ازسرگیری ضبط",NETWORK_OFFLINE:"قطع شبکه",NETWORK_ONLINE:"اتصال مجدد شبکه",REENTERED:"ورود مجدد داوطلب",CONCURRENT_SESSION_BLOCKED:"تلاش برای ورود هم‌زمان",PERSON_NOT_DETECTED:"عدم تشخیص انسان در تصویر",PERSON_DETECTED:"تشخیص مجدد حضور انسان" };
+const events = EVENT_LABELS_FA;
 const decisions: Record<HRDecisionValue,string> = { ACCEPT:"تأیید داوطلب", REJECT:"رد داوطلب", NEEDS_REVIEW:"نیازمند بررسی بیشتر" };
 const recordingTypes: Record<RecordingType,string> = { CAMERA:"دوربین", SCREEN:"صفحه‌نمایش" };
 const recordingStatuses: Record<string,string> = { RECORDING:"در حال ضبط", COMPLETE:"کامل", INCOMPLETE:"ناقص", INTERRUPTED:"قطع‌شده" };

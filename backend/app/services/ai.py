@@ -67,17 +67,24 @@ def provider_configured() -> bool:
     return bool(settings.AI_BASE_URL and settings.AI_API_KEY)
 
 
-async def _chat(system: str, user: str) -> str:
-    """One OpenAI-compatible chat completion. Raises on any error."""
+async def _chat(system: str, user: str, timeout: float = 15, json_mode: bool = False,
+                extra_user: str | None = None) -> str:
+    """One OpenAI-compatible chat completion. Raises on any error.
+
+    json_mode sends response_format=json_object. Provider errors are propagated so the
+    caller can fall back without silently issuing a second completion.
+    """
     settings = get_settings()
     headers = {"Authorization": f"Bearer {settings.AI_API_KEY}", "Content-Type": "application/json"}
-    payload = {
-        "model": settings.AI_MODEL,
-        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-        "temperature": 0,
-    }
-    async with httpx.AsyncClient(timeout=15, transport=_transport) as client:
-        response = await client.post(settings.AI_BASE_URL.rstrip("/") + "/chat/completions", headers=headers, json=payload)
+    messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+    if extra_user:
+        messages.append({"role": "user", "content": extra_user})
+    payload: dict[str, Any] = {"model": settings.AI_MODEL, "messages": messages, "temperature": 0}
+    if json_mode:
+        payload["response_format"] = {"type": "json_object"}
+    url = settings.AI_BASE_URL.rstrip("/") + "/chat/completions"
+    async with httpx.AsyncClient(timeout=timeout, transport=_transport) as client:
+        response = await client.post(url, headers=headers, json=payload)
         response.raise_for_status()
         text = response.json()["choices"][0]["message"]["content"]
     if not isinstance(text, str) or not text.strip():
