@@ -34,6 +34,18 @@ def test_classify_goal_persian_phrases(question, expected):  # AC1
     assert classify_goal(question) == expected
 
 
+@pytest.mark.parametrize("question", [
+    "کدام داوطلب رتبه نمره بالایی دارد؟",
+    "رتبه‌بندی نمره‌های بالا را نشان بده",
+])
+def test_classify_goal_does_not_confuse_rank_with_tab(question):
+    assert classify_goal(question) is None
+
+
+def test_classify_goal_recognizes_standalone_tab_word():
+    assert classify_goal("کدام نمره بالا دارند و از تب خارج شدند؟") == GoalKind.TOP_SCORERS_TAB_SWITCH
+
+
 def test_classify_goal_rejects_multiple_combined_sample_prompts():
     combined = Q1 + Q2 + Q3 + Q4
     assert classify_goal(combined) is None

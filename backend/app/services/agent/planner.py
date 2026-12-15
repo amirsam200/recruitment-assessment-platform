@@ -79,7 +79,7 @@ def classify_goal(question: str) -> GoalKind | None:
     if score and high and "ضبط" in q and _has(q, "ناقص", "قطع"):
         matches.append(GoalKind.HIGH_SCORE_INCOMPLETE_REC)
 
-    tab = re.search(r"(?<!\\w)تب(?!\\w)", q) is not None or _has(q, "تعویض صفحه", "عوض کردن صفحه", "خروج از صفحه")
+    tab = re.search(r"(?<!\w)تب(?!\w)", q) is not None or _has(q, "تعویض صفحه", "عوض کردن صفحه", "خروج از صفحه")
     if tab and score:
         matches.append(GoalKind.TOP_SCORERS_TAB_SWITCH)
 
