@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+from decimal import Decimal, InvalidOperation
 from statistics import mean
 from typing import Any, Iterable
 from uuid import UUID
@@ -296,16 +297,54 @@ async def _compute(db: AsyncSession, exam_id: UUID, intent: str) -> dict[str, An
 
 
 def report_answer_is_safe(text: str, result: dict[str, Any]) -> bool:
-    """Reject model phrasing that adds numeric claims or hiring verdicts not in the computed result."""
+    """Reject unsupported numeric claims; identifier digits are never treated as report values."""
     lowered = text.lower()
     if any(term in lowered for term in VERDICT_TERMS):
         return False
-    digit_translation = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
-    normalized_text = text.translate(digit_translation)
-    normalized_result = json.dumps(result, ensure_ascii=False).translate(digit_translation)
-    allowed_numbers = set(re.findall(r"\d+(?:[.,]\d+)?", normalized_result))
+
+    allowed_numbers: set[Decimal] = set()
+    identifiers: set[str] = set()
+
+    def collect(value: Any, key: str | None = None) -> None:
+        if isinstance(value, bool) or value is None:
+            return
+        if isinstance(value, (int, float)):
+            try:
+                allowed_numbers.add(Decimal(str(value)))
+            except InvalidOperation:
+                pass
+            return
+        if isinstance(value, dict):
+            for child_key, child in value.items():
+                collect(child, str(child_key))
+            return
+        if isinstance(value, (list, tuple)):
+            for child in value:
+                collect(child)
+            return
+        if isinstance(value, str) and (key == "id" or (key and key.endswith("_id"))):
+            identifiers.add(value)
+
+    collect(result)
+
+    # An identifier is exempt only when the answer explicitly labels it as an ID.
+    # Masking every occurrence would let a bare ID such as "123" authorize a
+    # fabricated count in a sentence like "123 attempts were recorded".
+    normalized_text = text.translate(str.maketrans(
+        "۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩٫", "01234567890123456789."
+    ))
+    for identifier in sorted(identifiers, key=len, reverse=True):
+        pattern = rf"(?i)(شناسه(?:‌[یٔ])?|id)\s*[:：#]?\s*{re.escape(identifier)}(?![A-Za-z0-9])"
+        normalized_text = re.sub(pattern, r"\1 ", normalized_text)
+
     output_numbers = re.findall(r"\d+(?:[.,]\d+)?", normalized_text)
-    return all(number in allowed_numbers for number in output_numbers)
+    for raw_number in output_numbers:
+        try:
+            if Decimal(raw_number.replace(",", ".")) not in allowed_numbers:
+                return False
+        except InvalidOperation:
+            return False
+    return True
 
 
 async def answer_report(intent: str, result: dict[str, Any]) -> tuple[str, str]:

@@ -158,10 +158,31 @@ def test_query_report_rejects_unsafe_model_answer(provider, monkeypatch, reply):
     assert "Submitted: 3" in out["answer"]
 
 
-def test_report_answer_guard_accepts_persian_digits_from_result():
+def test_report_answer_guard_accepts_persian_digits_and_exact_identifier():
     assert ai.report_answer_is_safe(
         "۳ تلاش با شناسه 123 ثبت شده است.",
         {"count": 3, "attempt_id": "123"},
+    )
+
+
+def test_report_answer_guard_does_not_treat_identifier_digits_as_counts():
+    assert not ai.report_answer_is_safe(
+        "۱۲۳ تلاش ثبت شده است.",
+        {"count": 3, "attempt_id": "123"},
+    )
+
+
+def test_report_answer_guard_rejects_numbers_found_only_inside_uuid():
+    assert not ai.report_answer_is_safe(
+        "۱۷ تلاش دارای رخداد هستند.",
+        {"attempts": [{"attempt_id": "00000000-0000-0000-0000-000000000017"}]},
+    )
+
+
+def test_report_answer_guard_accepts_numeric_format_equivalence():
+    assert ai.report_answer_is_safe(
+        "میانگین ۴ است.",
+        {"mean": 4.0},
     )
 
 
