@@ -22,7 +22,7 @@ export default function LoginPage() {
     setLoading(true);
     try {
       await api.login(username.trim(), password);
-      router.replace("/hr/exams/new");
+      router.replace("/hr");
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.status === 401 ? "نام کاربری یا رمز عبور صحیح نیست." : err.message);
