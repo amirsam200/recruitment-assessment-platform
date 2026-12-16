@@ -60,10 +60,10 @@ def flag_off(monkeypatch):
     monkeypatch.setattr(get_settings(), "AI_QUESTION_AGENT_ENABLED", False)
 
 
-def test_flag_is_on_by_default():
+def test_flag_is_off_by_default():
     if os.getenv("AI_QUESTION_AGENT_ENABLED") is not None:
         pytest.skip("AI_QUESTION_AGENT_ENABLED is set in this environment")
-    assert get_settings().AI_QUESTION_AGENT_ENABLED is True
+    assert get_settings().AI_QUESTION_AGENT_ENABLED is False
 
 
 @pytest.mark.parametrize("method, path, body", NEW_ROUTES)
