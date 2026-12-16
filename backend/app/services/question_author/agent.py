@@ -11,13 +11,13 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
 
 from .. import ai
-from ..agent.llm_planner import JSON_ONLY_NUDGE, json_object_in
 from .retriever import RetrievedChunk
 from .text import jaccard, normalize_fa, tokenize
 
@@ -28,6 +28,48 @@ DUPLICATE_JACCARD = 0.6
 TEXT_MIN, TEXT_MAX, OPTION_MAX = 20, 1000, 300
 OPTION_COUNT = 4
 DIFFICULTIES = ("EASY", "MEDIUM", "HARD")
+
+_THINK_BLOCK = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
+JSON_ONLY_NUDGE = "Reply with the JSON object only."
+
+
+def _first_json_object(text: str) -> str | None:
+    """Extract the first balanced JSON object, ignoring braces inside JSON strings."""
+    start = text.find("{")
+    while start != -1:
+        depth, in_string, escaped = 0, False, False
+        for index in range(start, len(text)):
+            char = text[index]
+            if in_string:
+                if escaped:
+                    escaped = False
+                elif char == "\\\\":
+                    escaped = True
+                elif char == '"':
+                    in_string = False
+            elif char == '"':
+                in_string = True
+            elif char == "{":
+                depth += 1
+            elif char == "}":
+                depth -= 1
+                if depth == 0:
+                    return text[start:index + 1]
+        start = text.find("{", start + 1)
+    return None
+
+
+def json_object_in(text: str) -> dict[str, Any] | None:
+    """Parse the first JSON object, tolerating reasoning blocks, fences and surrounding prose."""
+    candidate = _first_json_object(_THINK_BLOCK.sub("", text))
+    if candidate is None:
+        return None
+    try:
+        value = json.loads(candidate)
+    except json.JSONDecodeError:
+        return None
+    return value if isinstance(value, dict) else None
+
 
 UNAVAILABLE_FA = "مدل زبانی در دسترس نیست؛ دوباره تلاش کنید."
 NEEDS_MODEL_FA = "این قابلیت به مدل زبانی نیاز دارد."
