@@ -87,6 +87,9 @@ class Settings:
     AI_AGENT_TIMEOUT_SECONDS: float = float(os.getenv("AI_AGENT_TIMEOUT_SECONDS", "15"))
     # Send response_format=json_object on agent calls; off by default (slow on some providers).
     AI_AGENT_JSON_MODE: bool = os.getenv("AI_AGENT_JSON_MODE", "false").strip().lower() in ("1", "true", "yes", "on")
+    # Spec 11 is outside the MVP and must be explicitly enabled after a product decision.
+    AI_QUESTION_AGENT_ENABLED: bool = os.getenv("AI_QUESTION_AGENT_ENABLED", "false").strip().lower() in ("1", "true", "yes", "on")
+    AI_QUESTION_AGENT_TIMEOUT_SECONDS: float = float(os.getenv("AI_QUESTION_AGENT_TIMEOUT_SECONDS", "120"))
 
 
 def validate_security_settings(settings: Settings) -> None:

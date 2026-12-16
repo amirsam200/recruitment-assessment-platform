@@ -189,6 +189,13 @@ async def create_question_bank_item(
     user: HRUser = Depends(get_current_hr),
     db: AsyncSession = Depends(get_db),
 ):
+    item = await add_question_bank_item(db, payload, user)
+    await db.commit()
+    return await _load_bank_item(db, item.id, user.organization_id)
+
+
+async def add_question_bank_item(db: AsyncSession, payload: QuestionBankItemCreate, user: HRUser) -> QuestionBankItem:
+    """Shared creation logic (manual creation and accepted AI suggestions). Flushes; the caller commits."""
     await _validate_category(db, payload.category_id, user.organization_id)
     item = QuestionBankItem(
         organization_id=user.organization_id,
@@ -214,8 +221,8 @@ async def create_question_bank_item(
         )
         for index, option in enumerate(payload.options)
     ])
-    await db.commit()
-    return await _load_bank_item(db, item.id, user.organization_id)
+    await db.flush()
+    return item
 
 
 @router.get("/question-bank/{item_id}", response_model=QuestionBankItemOut)

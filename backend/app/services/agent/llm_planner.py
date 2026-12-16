@@ -230,16 +230,22 @@ def first_json_object(text: str) -> str | None:
     return None
 
 
-def _parse(text: str) -> dict[str, Any]:
-    """Tolerates <think> blocks, code fences and prose around the first JSON object."""
+def json_object_in(text: str) -> dict[str, Any] | None:
+    """The first JSON object in a model reply (tolerates <think> blocks, code fences and prose), or None."""
     candidate = first_json_object(_THINK.sub("", text))
     if candidate is None:
-        raise PlannerFallback("invalid_json")
+        return None
     try:
         reply = json.loads(candidate)
     except json.JSONDecodeError:
-        raise PlannerFallback("invalid_json")
-    if not isinstance(reply, dict) or reply.get("action") not in ("call", "finish"):
+        return None
+    return reply if isinstance(reply, dict) else None
+
+
+def _parse(text: str) -> dict[str, Any]:
+    """Tolerates <think> blocks, code fences and prose around the first JSON object."""
+    reply = json_object_in(text)
+    if reply is None or reply.get("action") not in ("call", "finish"):
         raise PlannerFallback("invalid_json")
     return reply
 
