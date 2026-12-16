@@ -79,15 +79,15 @@ class Settings:
     OPS_ADMIN_NAME: str = os.getenv("OPS_ADMIN_NAME", "Okala System Admin")
     AI_BASE_URL: str | None = os.getenv("AI_BASE_URL") or None
     AI_API_KEY: str | None = os.getenv("AI_API_KEY") or None
-    # Rules are deterministic and require no external provider. Set to "provider" to opt in to an LLM.
-    AI_ENGINE: str = os.getenv("AI_ENGINE", "rules").strip().lower()
+    # Prefer the configured OpenAI-compatible provider; existing AI features fall back to deterministic rules when unavailable.
+    AI_ENGINE: str = os.getenv("AI_ENGINE", "provider").strip().lower()
     AI_MODEL: str = os.getenv("AI_MODEL", "gpt-4.1-mini")
     # Per-call timeout for the investigator agent's LLM planner only (summary/report calls keep 15s).
     AI_AGENT_TIMEOUT_SECONDS: float = float(os.getenv("AI_AGENT_TIMEOUT_SECONDS", "45"))
     # Send response_format=json_object on agent calls; off by default (slow on some providers).
     AI_AGENT_JSON_MODE: bool = os.getenv("AI_AGENT_JSON_MODE", "false").strip().lower() in ("1", "true", "yes", "on")
-    # Spec 11: extra beyond the MVP (conflicts with PRD §7.6 / DD-21); on by default, false restores strict PRD scope.
-    AI_QUESTION_AGENT_ENABLED: bool = os.getenv("AI_QUESTION_AGENT_ENABLED", "true").strip().lower() in (
+    # Spec 11 is explicitly outside the MVP (PRD §7.6 / DD-21); opt in only after an explicit product decision.
+    AI_QUESTION_AGENT_ENABLED: bool = os.getenv("AI_QUESTION_AGENT_ENABLED", "false").strip().lower() in (
         "1", "true", "yes", "on"
     )
     # Per-call timeout for the question author agent only (the investigator planner keeps AI_AGENT_TIMEOUT_SECONDS).
