@@ -88,6 +88,13 @@ def test_engine_rules_with_key_still_uses_rules(provider, monkeypatch):
     assert isinstance(make_planner(), RuleBasedPlanner)
 
 
+def test_provider_engine_without_credentials_uses_rules(monkeypatch):
+    monkeypatch.setattr(get_settings(), "AI_ENGINE", "provider")
+    monkeypatch.setattr(get_settings(), "AI_BASE_URL", None)
+    monkeypatch.setattr(get_settings(), "AI_API_KEY", None)
+    assert isinstance(make_planner(), RuleBasedPlanner)
+
+
 # AC2
 def test_model_call_call_finish(provider):
     calls, script = provider

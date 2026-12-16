@@ -79,8 +79,9 @@ class Settings:
     OPS_ADMIN_NAME: str = os.getenv("OPS_ADMIN_NAME", "Okala System Admin")
     AI_BASE_URL: str | None = os.getenv("AI_BASE_URL") or None
     AI_API_KEY: str | None = os.getenv("AI_API_KEY") or None
-    # Rules are deterministic and require no external provider. Set to "provider" to opt in to an LLM.
-    AI_ENGINE: str = os.getenv("AI_ENGINE", "rules").strip().lower()
+    # Prefer the LLM when credentials are configured; each capability falls back to deterministic rules on absence/failure.
+    # Set AI_ENGINE=rules to explicitly disable model calls.
+    AI_ENGINE: str = os.getenv("AI_ENGINE", "provider").strip().lower()
     AI_MODEL: str = os.getenv("AI_MODEL", "gpt-4.1-mini")
     # Per-call timeout for the investigator agent (hard-capped at the Spec 09 limit of 15s).
     AI_AGENT_TIMEOUT_SECONDS: float = float(os.getenv("AI_AGENT_TIMEOUT_SECONDS", "15"))
