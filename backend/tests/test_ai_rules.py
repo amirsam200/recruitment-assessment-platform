@@ -79,6 +79,16 @@ def test_provider_not_configured_uses_deterministic_rules(no_provider):
     assert "اثبات‌کننده تخلف نیستند" in summary
 
 
+def test_provider_engine_without_credentials_uses_deterministic_rules(monkeypatch):
+    monkeypatch.setattr(get_settings(), "AI_ENGINE", "provider")
+    monkeypatch.setattr(get_settings(), "AI_BASE_URL", None)
+    monkeypatch.setattr(get_settings(), "AI_API_KEY", None)
+    data = ai.build_event_summary_input([event(EventType.TAB_HIDDEN, UTC_10)])
+    available, summary, reason = run(ai.summarize_events_with_optional_provider(data))
+    assert available is True and reason is None
+    assert "خروج از تب آزمون" in summary
+
+
 def test_provider_error_falls_back_to_rules(provider):
     _, state = provider
     state["status"] = 500
