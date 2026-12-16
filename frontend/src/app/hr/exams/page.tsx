@@ -133,11 +133,10 @@ export default function HRExamsPage() {
           <div className="exam-attempt-list">
             {filteredExams.map(exam => (
               <article className="exam-attempt-row" key={exam.id}>
-                <div className="hr-exam-list-main">
+                <div className="exam-candidate-avatar" aria-hidden="true">▤</div>
+                <div className="exam-candidate-info">
                   <strong>{exam.title}</strong>
-                  <span className={`hr-exam-status-badge ${exam.status.toLowerCase()}`}>{statusLabels[exam.status]}</span>
-                </div>
-                <div className="hr-exam-list-meta">
+                  <span className={`hr-exec-exam-status ${examStatusClass(exam.status)}`}>{statusLabels[exam.status]}</span>
                   <span>مدت آزمون: {numberFormat.format(exam.duration_minutes)} دقیقه</span>
                   <span>شروع اعتبار: {formatDate(exam.link_start_at)}</span>
                   <span>پایان اعتبار: {formatDate(exam.link_end_at)}</span>
