@@ -225,8 +225,8 @@ export default function EditQuestionPage() {
       return;
     }
 
-    if (!Number.isFinite(scoreValue) || scoreValue <= 0) {
-      setError("امتیاز سؤال باید عددی بزرگ‌تر از صفر باشد.");
+    if (!Number.isInteger(scoreValue) || scoreValue <= 0) {
+      setError("بارم سؤال باید عدد صحیح مثبت باشد.");
       return;
     }
 
@@ -423,8 +423,8 @@ export default function EditQuestionPage() {
               <input
                 id="score"
                 type="number"
-                min="0.01"
-                step="any"
+                min="1"
+                step="1"
                 value={score}
                 onChange={(event) => setScore(event.target.value)}
                 required

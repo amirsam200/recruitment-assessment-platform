@@ -70,7 +70,7 @@ class Settings:
     S3_ADDRESSING_STYLE: str = os.getenv("S3_ADDRESSING_STYLE", "path").strip().lower()
     S3_RECORDING_URL_TTL_SECONDS: int = int(os.getenv("S3_RECORDING_URL_TTL_SECONDS", "3600"))
     S3_IMAGE_URL_TTL_SECONDS: int = int(os.getenv("S3_IMAGE_URL_TTL_SECONDS", "300"))
-    CONSENT_VERSION: str = os.getenv("CONSENT_VERSION", "v2")
+    CONSENT_VERSION: str = os.getenv("CONSENT_VERSION", "v3")
     ADMIN_USERNAME: str = os.getenv("ADMIN_USERNAME", "admin")
     ADMIN_PASSWORD: str = _required("ADMIN_PASSWORD")
     ADMIN_NAME: str = os.getenv("ADMIN_NAME", "Okala HR Admin")

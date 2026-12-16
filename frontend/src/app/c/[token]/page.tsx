@@ -8,7 +8,10 @@ import { BrandLogo } from "@/components/brand-logo";
 import { checkSupportedBrowser } from "@/lib/browser";
 import type { CandidateLinkPublicOut } from "@/types/api";
 
-const CONSENT_VERSION = process.env.NEXT_PUBLIC_CONSENT_VERSION ?? "v2";
+// Bump together with backend CONSENT_VERSION whenever the consent text changes.
+const CONSENT_VERSION = process.env.NEXT_PUBLIC_CONSENT_VERSION ?? "v3";
+// FR-15: disclose the 90-day policy without promising deletion before the deployment timer is enabled and monitored.
+const PRD_CONSENT_TEXT = "این آزمون برای ارزیابی جذب کارآموز است. پس از شروع، تصویر دوربین و محتوای صفحه‌نمایش شما ضبط می‌شود. میکروفون ضبط نمی‌شود. ضبط فقط برای بازبینی منابع انسانی سازمان است و به‌معنی اعلام تقلب نیست. سیاست نگهداری سامانه، حذف داده‌های مرتبط با داوطلب را ۹۰ روز پس از پایان بازه دعوت پیش‌بینی می‌کند. اجرای حذف خودکار به فعال‌سازی و پایش زمان‌بند نگهداشت در محیط سازمان وابسته است؛ تا پیش از تأیید این فرایند، حذف در موعد مقرر تضمین‌شده نیست. با ادامه، این ضبط را می‌پذیرید.";
 
 type Step = "identity" | "consent" | "preflight";
 
@@ -172,6 +175,7 @@ export default function CandidateLinkPage({ params }: { params: Promise<{ token:
         {!browserUnsupported && info?.valid && step === "consent" && (
           <div className="stack">
             <h2>۲. رضایت و اطلاع‌رسانی</h2>
+            <p className="candidate-consent-text">{PRD_CONSENT_TEXT}</p>
             <div className="candidate-exam-summary">
               <strong>قبل از شروع آزمون:</strong>
               <ul>
@@ -183,6 +187,7 @@ export default function CandidateLinkPage({ params }: { params: Promise<{ token:
                 <li>رویدادهای قابل تشخیص توسط مرورگر، مانند خروج از تب، ثبت می‌شوند.</li>
                 <li>رویدادها صرفاً سیگنال بررسی هستند و به‌تنهایی اثبات تقلب محسوب نمی‌شوند.</li>
                 <li>در صورت قطع ضبط، سیستم تا ۱۲۰ ثانیه فرصت بازگشت در نظر می‌گیرد.</li>
+                <li>پس از رفتن به سؤال بعد، بازگشت به سؤال قبلی ممکن نیست.</li>
               </ul>
             </div>
             <label className="field" style={{ gridTemplateColumns: "auto 1fr", alignItems: "start" }}>
