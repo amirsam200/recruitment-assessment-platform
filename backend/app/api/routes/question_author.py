@@ -1,8 +1,8 @@
 """Question author agent + knowledge base routes (Spec 11).
 
-An extra beyond the MVP that conflicts with okala-exam.pdf §7.6 / DD-21. AI_QUESTION_AGENT_ENABLED is true
-by default; set it to false to restore the strict PRD scope: every route below except /hr/features then
-returns 404 FEATURE_DISABLED. Organization-scoped like question_bank.py.
+An optional extra beyond the MVP that conflicts with okala-exam.pdf §7.6 / DD-21. AI_QUESTION_AGENT_ENABLED
+is false by default; enable it explicitly to expose these routes. When disabled, every route below except
+/hr/features returns 404 FEATURE_DISABLED. Organization-scoped like question_bank.py.
 Nothing reaches the question bank without HR accepting a suggestion; it never touches exams or candidates.
 """
 
