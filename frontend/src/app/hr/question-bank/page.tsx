@@ -3,6 +3,8 @@
 import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, ApiError, getImageUrl } from "@/lib/api-client";
+import KnowledgeBaseSection from "@/components/hr/KnowledgeBaseSection";
+import QuestionAuthorPanel from "@/components/hr/QuestionAuthorPanel";
 import type { Exam, ExamDetail, Question } from "@/types/hr";
 import type {
   QuestionBankDifficulty,
@@ -44,6 +46,9 @@ export default function QuestionBankPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  // Spec 11 (extra beyond the MVP): hidden when the backend flag is off.
+  const [questionAgentEnabled, setQuestionAgentEnabled] = useState(false);
+  const [authorPanelOpen, setAuthorPanelOpen] = useState(false);
 
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
@@ -142,6 +147,14 @@ export default function QuestionBankPage() {
   useEffect(() => {
     void loadInitial();
   }, [loadInitial]);
+
+  useEffect(() => {
+    let active = true;
+    api.getHRFeatures()
+      .then(features => { if (active) setQuestionAgentEnabled(features.question_agent === true); })
+      .catch(() => { if (active) setQuestionAgentEnabled(false); });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -455,8 +468,24 @@ export default function QuestionBankPage() {
             <h1 className="title" style={{ margin: "6px 0" }}>بانک سؤالات</h1>
             <p className="subtitle" style={{ margin: 0 }}>سؤال‌ها را یک‌بار بسازید، دسته‌بندی کنید و در آزمون‌های مختلف استفاده کنید.</p>
           </div>
-          <div className="badge success">{activeItems.length} سؤال فعال در نتایج بارگذاری‌شده</div>
+          <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+            <div className="badge success">{activeItems.length} سؤال فعال در نتایج بارگذاری‌شده</div>
+            {questionAgentEnabled && (
+              <button className="btn primary" type="button" aria-expanded={authorPanelOpen} aria-controls="question-author"
+                onClick={() => setAuthorPanelOpen(open => !open)}>
+                {authorPanelOpen ? "بستن پیشنهاد سؤال" : "پیشنهاد سؤال با هوش مصنوعی"}
+              </button>
+            )}
+          </div>
         </header>
+
+        {questionAgentEnabled && authorPanelOpen && (
+          <QuestionAuthorPanel
+            categories={categoryOptions}
+            categoryLabels={categoryLabels}
+            onAccepted={() => { void refreshBank(); }}
+          />
+        )}
 
         {error && <div className="error" role="alert">{error}</div>}
         {notice && <div className="card" role="status">{notice}</div>}
@@ -647,8 +676,11 @@ export default function QuestionBankPage() {
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                   <button className="btn secondary" onClick={() => editItem(item)} disabled={!item.is_active}>ویرایش</button>
                   <button className="btn secondary" onClick={() => void archiveItem(item)} disabled={!item.is_active}>بایگانی</button>
-                  <button className="btn primary" onClick={() => void addItemToExam(item)} disabled={!item.is_active || !targetExamId || targetExam?.status !== "CREATED"}>افزودن به آزمون انتخاب‌شده</button>
+                  <button className="btn primary bank-add-to-exam" onClick={() => void addItemToExam(item)} disabled={!item.is_active || !targetExamId || targetExam?.status !== "CREATED"}>افزودن به آزمون انتخاب‌شده</button>
                 </div>
+                {item.is_active && (!targetExamId || targetExam?.status !== "CREATED") && (
+                  <small className="muted bank-add-to-exam-hint">برای افزودن، پایین صفحه یک آزمون پیش‌نویس (منتشرنشده) را به‌عنوان آزمون مقصد انتخاب کنید.</small>
+                )}
                 <div>
                   <button
                     className="btn secondary"
@@ -688,6 +720,7 @@ export default function QuestionBankPage() {
             </select>
           </div>
         </section>
+        {questionAgentEnabled && <KnowledgeBaseSection />}
       </div>
     </main>
   );

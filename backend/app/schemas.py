@@ -661,3 +661,56 @@ class AIQueryOut(BaseModel):
     answer: str | None = None
     answer_source: str | None = None
     reason: str | None = None
+
+
+# --- Spec 11: question author agent (extra beyond the MVP) ---
+
+class KnowledgeDocumentCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    text: str = Field(min_length=1, max_length=200 * 1024)
+
+    @model_validator(mode="after")
+    def validate_text(self):
+        self.title = self.title.strip()
+        if not self.title or not self.text.strip():
+            raise ValueError("title and text cannot be blank")
+        return self
+
+
+class KnowledgeDocumentOut(APIModel):
+    id: UUID
+    title: str
+    source_type: str
+    char_count: int
+    chunk_count: int
+    is_active: bool
+    is_sample: bool
+    created_at: datetime
+
+
+class QuestionSuggestRequest(BaseModel):
+    brief: str = Field(min_length=5, max_length=500)
+    skill: str | None = Field(default=None, max_length=120)
+    category_id: UUID | None = None
+    difficulty: Literal["EASY", "MEDIUM", "HARD"] = "MEDIUM"
+    count: int = Field(default=3, ge=1, le=5)
+
+    @model_validator(mode="after")
+    def normalize(self):
+        self.brief = self.brief.strip()
+        if len(self.brief) < 5:
+            raise ValueError("brief must contain at least five non-space characters")
+        if self.skill is not None:
+            self.skill = self.skill.strip() or None
+        return self
+
+
+class QuestionSuggestionAccept(BaseModel):
+    """Optional HR edits; score is required. Validated again with QuestionBankItemCreate."""
+    text: str | None = Field(default=None, max_length=20000)
+    options: list[str] | None = Field(default=None, min_length=2, max_length=6)
+    correct_option_index: int | None = Field(default=None, ge=0, le=5)
+    score: Decimal = Field(gt=0)
+    category_id: UUID | None = None
+    difficulty: Literal["EASY", "MEDIUM", "HARD"] | None = None
+    skill: str | None = Field(default=None, max_length=120)
