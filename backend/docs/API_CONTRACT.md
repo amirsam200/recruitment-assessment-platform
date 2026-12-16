@@ -221,7 +221,7 @@ After successful identity verification, the backend sets an HttpOnly candidate s
 
 ## Question author agent and knowledge base (Spec 11, extra beyond the MVP)
 
-An extra beyond the MVP that conflicts with okala-exam.pdf §7.6 / DD-21. Gated by `AI_QUESTION_AGENT_ENABLED` (default `true`; set `false` to restore the strict PRD scope). Each model call uses `AI_QUESTION_AGENT_TIMEOUT_SECONDS` (default 120); a whole suggest run is capped at 300 s. All routes require an HR session and are scoped to the HR user's organization; resources of another organization answer 404.
+An extra beyond the MVP that conflicts with okala-exam.pdf §7.6 / DD-21. Gated by `AI_QUESTION_AGENT_ENABLED` (default `false`; set `true` only after an explicit product decision to enable this extra beyond the MVP). Each model call uses `AI_QUESTION_AGENT_TIMEOUT_SECONDS` (default 120); a whole suggest run is capped at 300 s. All routes require an HR session and are scoped to the HR user's organization; resources of another organization answer 404.
 
 - `GET /api/v1/hr/features` → `{ "question_agent": bool }`. Always available (HR session required); the frontend hides the feature when false.
 - When the flag is off, every route below returns 404 `{ "error": { "code": "FEATURE_DISABLED" } }`, before authentication.
