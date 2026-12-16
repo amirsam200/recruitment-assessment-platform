@@ -18,6 +18,10 @@ const statusLabels: Record<ExamStatus, string> = {
   CANCELLED: "لغوشده",
 };
 
+function examStatusClass(status: ExamStatus): string {
+  return status === "PUBLISHED" ? "published" : status === "CANCELLED" ? "cancelled" : "draft";
+}
+
 function formatDate(value: string): string {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "نامشخص" : dateFormat.format(date);
@@ -64,14 +68,14 @@ export default function HRExamsPage() {
   }, [exams, search, statusFilter]);
 
   return (
-    <main className="hr-exams-page stack">
-      <section className="hr-page-intro">
+    <main className="hr-exec-dashboard stack">
+      <section className="hr-exec-heading">
         <div>
           <span className="eyebrow">مدیریت آزمون‌ها</span>
           <h1 className="title">فهرست آزمون‌ها</h1>
           <p className="subtitle">آزمون‌های فضای کاری را مشاهده و برای مدیریت جزئیات هر آزمون وارد پرونده آن شوید.</p>
         </div>
-        <div className="hr-exams-page-actions">
+        <div className="hr-exec-heading-actions">
           <button className="btn secondary" type="button" onClick={() => void loadExams(true)} disabled={loading || refreshing}>
             {refreshing ? "در حال به‌روزرسانی..." : "به‌روزرسانی"}
           </button>
@@ -86,7 +90,7 @@ export default function HRExamsPage() {
           <div><span className="eyebrow">جست‌وجو و پالایش</span><h2>آزمون‌ها</h2></div>
           <span className="exam-count-chip">{numberFormat.format(filteredExams.length)} نتیجه</span>
         </div>
-        <div className="hr-exams-filter-grid">
+        <div className="hr-attempts-filter-grid">
           <label className="candidate-entry-field">
             <span>جست‌وجوی عنوان آزمون</span>
             <input value={search} onChange={event => setSearch(event.target.value)} placeholder="عنوان آزمون" />
@@ -126,9 +130,9 @@ export default function HRExamsPage() {
             {!exams.length && <button className="btn primary" type="button" onClick={() => router.push("/hr/exams/new")}>ایجاد اولین آزمون</button>}
           </div>
         ) : (
-          <div className="hr-exams-list">
+          <div className="exam-attempt-list">
             {filteredExams.map(exam => (
-              <article className="hr-exam-list-row" key={exam.id}>
+              <article className="exam-attempt-row" key={exam.id}>
                 <div className="hr-exam-list-main">
                   <strong>{exam.title}</strong>
                   <span className={`hr-exam-status-badge ${exam.status.toLowerCase()}`}>{statusLabels[exam.status]}</span>
