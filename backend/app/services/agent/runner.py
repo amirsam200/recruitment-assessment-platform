@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from ..ai import VERDICT_TERMS
+from ..ai_usage import investigator_usage_context
 from . import tools
 from .planner import Finish, Goal, Planner, PlannerFallback, RuleBasedPlanner, Step, classify_goal
 from .snapshot import ExamSnapshot
@@ -39,12 +40,14 @@ class Investigation:
     disclaimer_fa: str = DISCLAIMER_FA
     model: str | None = None
     fallback_reason: str | None = None
+    usage_run_id: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "planner": self.planner,
             "model": self.model,
             "fallback_reason": self.fallback_reason,
+            "usage_run_id": self.usage_run_id,
             "goal": self.goal,
             "supported": self.supported,
             "steps": [
@@ -89,10 +92,19 @@ def _evidence(snapshot: ExamSnapshot, picks: tuple[tuple[str, str], ...]) -> lis
 
 
 async def run_investigation(snapshot: ExamSnapshot, question: str, planner: Planner, max_steps: int = 8) -> Investigation:
-    """Run one investigation. A model planner that fails in any way is replaced by RuleBasedPlanner,
-    restarted from the goal with an empty trace (Spec 09)."""
+    """Run one investigation and scope provider token telemetry to this execution only."""
     if getattr(planner, "name", None) != "llm":
         return await _loop(snapshot, question, planner, max_steps)
+    with investigator_usage_context() as usage:
+        result = await _run_llm_investigation(snapshot, question, planner, max_steps)
+        result.usage_run_id = usage.run_id
+        return result
+
+
+async def _run_llm_investigation(
+    snapshot: ExamSnapshot, question: str, planner: Planner, max_steps: int
+) -> Investigation:
+    """Run the LLM planner, falling back to rules on any planner or budget failure."""
     try:
         result = await asyncio.wait_for(_loop(snapshot, question, planner, max_steps), LLM_BUDGET_SECONDS)
     except PlannerFallback as exc:

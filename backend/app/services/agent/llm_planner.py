@@ -10,7 +10,9 @@ identifiers have been redacted; the UI also warns HR not to include personal inf
 from __future__ import annotations
 
 import json
+import logging
 import re
+import unicodedata
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -60,7 +62,9 @@ Glossary:
 - "needs review" / "نیازمند بازبینی" / "بازبینی" / "مشکوک" in the question means attempts worth a human look:
   many events, incomplete recording, or a high score together with recording problems or events.
   It does NOT mean decision="NEEDS_REVIEW".
-- Use the decision filter only when the question explicitly mentions the HR decision (e.g. "تصمیم", "بدون تصمیم")."""
+- Use the decision filter only when the question explicitly mentions the HR decision (e.g. "تصمیم", "بدون تصمیم").
+- For a question asking for attempts without an HR decision, set the filter exactly to decision="ثبت‌نشده".
+  Do not use "none", "null", "pending", "NEEDS_REVIEW", or a paraphrase as the decision filter value."""
 
 # Same Persian status labels as the agent UI (InvestigatorAgent.tsx statusLabels).
 STATUS_LABELS_FA = {
@@ -202,6 +206,58 @@ def model_view(goal: Goal, trace: list[Step], tool_calls: int,
 
 
 _THINK = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
+logger = logging.getLogger("okala.agent")
+
+
+def _parse_failure_reason(text: str) -> str | None:
+    """Classify a rejected response without retaining or logging its contents."""
+    cleaned = _THINK.sub("", text)
+    candidate = first_json_object(cleaned)
+    if candidate is None:
+        # An opening brace without a balanced object is a truncated/malformed
+        # JSON response, not a response with no JSON at all.
+        return "malformed_json" if "{" in cleaned else "no_json_object"
+    try:
+        reply = json.loads(candidate)
+    except json.JSONDecodeError:
+        return "malformed_json"
+    if not isinstance(reply, dict):
+        return "non_object_json"
+    if "action" not in reply:
+        return "missing_action"
+    if reply.get("action") not in ({"call", "finish"} | TOOL_NAMES):
+        return "unsupported_action"
+    return None
+
+
+def _safe_action_label(text: str) -> str:
+    """Return a short, non-freeform action token for diagnostics; never log model prose."""
+    candidate = first_json_object(_THINK.sub("", text))
+    if candidate is None:
+        return "unavailable"
+    try:
+        reply = json.loads(candidate)
+    except json.JSONDecodeError:
+        return "unavailable"
+    if not isinstance(reply, dict):
+        return "non_object"
+    action = reply.get("action")
+    if isinstance(action, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,32}", action):
+        return action.lower()
+    if action is None:
+        return "missing"
+    return type(action).__name__
+
+
+def _log_parse_failure(text: str, attempt: int, reason: str) -> None:
+    """Log safe response-shape metadata only; never log model text or candidate data."""
+    cleaned = _THINK.sub("", text)
+    logger.warning(
+        "Investigator planner response rejected: attempt=%d reason=%s action_label=%s response_chars=%d "
+        "starts_with_json=%s has_code_fence=%s has_think_tag=%s contains_json_object=%s",
+        attempt, reason, _safe_action_label(text), len(text), cleaned.lstrip().startswith("{"),
+        "```" in text, bool(_THINK.search(text)), first_json_object(cleaned) is not None,
+    )
 
 
 def first_json_object(text: str) -> str | None:
@@ -244,9 +300,14 @@ def json_object_in(text: str) -> dict[str, Any] | None:
 
 def _parse(text: str) -> dict[str, Any]:
     """Tolerates <think> blocks, code fences and prose around the first JSON object."""
-    reply = json_object_in(text)
-    if reply is None or reply.get("action") not in ("call", "finish"):
+    if _parse_failure_reason(text) is not None:
         raise PlannerFallback("invalid_json")
+    reply = json_object_in(text)
+    assert reply is not None  # guarded by _parse_failure_reason
+    # Accept a provider shorthand where the read-only tool name is the action.
+    # Normalize it to the canonical call schema; validate_call remains authoritative.
+    if reply.get("action") in TOOL_NAMES:
+        reply = {**reply, "tool": reply["action"], "action": "call"}
     return reply
 
 
@@ -293,9 +354,30 @@ def validate_call(tool: Any, args: Any, from_ref: dict[str, str]) -> dict[str, A
                 raise PlannerFallback("bad_args")
             out["recording"] = args["recording"]
         if args.get("decision") is not None:
-            if args["decision"] not in DECISIONS:
+            decision = args["decision"]
+            if isinstance(decision, str):
+                # Persian providers may return a regular space instead of ZWNJ
+                # in "ثبت‌نشده". Canonicalize only this one semantic enum value.
+                compact_decision = "".join(
+                    ch for ch in unicodedata.normalize("NFKC", decision)
+                    if not ch.isspace() and ord(ch) not in {0x200c, 0x200d, 0xfeff}
+                )
+                compact_no_decision = "".join(
+                    ch for ch in unicodedata.normalize("NFKC", NO_DECISION)
+                    if not ch.isspace() and ord(ch) not in {0x200c, 0x200d, 0xfeff}
+                )
+                if compact_decision == compact_no_decision:
+                    decision = NO_DECISION
+            if not isinstance(decision, str) or decision not in DECISIONS:
+                logger.warning(
+                    "Investigator planner decision filter rejected: value_type=%s known_value=%s normalized_no_decision=%s value_length=%s",
+                    type(decision).__name__,
+                    isinstance(decision, str) and decision in DECISIONS,
+                    isinstance(decision, str) and decision == NO_DECISION,
+                    len(decision) if isinstance(decision, str) else "unavailable",
+                )
                 raise PlannerFallback("bad_args")
-            out["decision"] = args["decision"]
+            out["decision"] = decision
     elif tool == "top_by_events":
         if args.get("event_types") is not None:
             types = args["event_types"]
@@ -349,7 +431,29 @@ class LLMPlanner:
         timeout = max(0.1, min(float(ai.get_settings().AI_AGENT_TIMEOUT_SECONDS), 15.0))
         json_mode = ai.get_settings().AI_AGENT_JSON_MODE
         try:
-            return _parse(await ai._chat(SYSTEM_PROMPT, user, timeout=timeout, json_mode=json_mode))
+            raw = await ai._chat(SYSTEM_PROMPT, user, timeout=timeout, json_mode=json_mode)
+            try:
+                return _parse(raw)
+            except PlannerFallback as first_error:
+                if first_error.reason != "invalid_json":
+                    raise
+                _log_parse_failure(raw, 1, _parse_failure_reason(raw) or "unknown_parse_failure")
+            # One bounded format-repair attempt. Do not echo the previous response or
+            # any candidate data; the original, privacy-filtered request is unchanged.
+            repair = (
+                "پاسخ قبلی در قالب JSON معتبر قابل‌خواندن نبود. همین درخواست را دوباره پاسخ بده. "
+                "فقط یک شیء JSON معتبر مطابق قالب‌های تعریف‌شده در پیام سیستم برگردان؛ "
+                "بدون Markdown، کدبلاک، توضیح اضافی یا تگ think."
+            )
+            raw = await ai._chat(
+                SYSTEM_PROMPT, user, timeout=timeout, json_mode=json_mode, extra_user=repair
+            )
+            try:
+                return _parse(raw)
+            except PlannerFallback as second_error:
+                if second_error.reason == "invalid_json":
+                    _log_parse_failure(raw, 2, _parse_failure_reason(raw) or "unknown_parse_failure")
+                raise
         except PlannerFallback:
             raise
         except httpx.TimeoutException:
@@ -374,8 +478,20 @@ class LLMPlanner:
             if ai_has_verdict(why):
                 raise PlannerFallback("verdict_text")
             tool = reply.get("tool")
-            kwargs = validate_call(tool, reply.get("args"), from_ref)
-            if invented_numbers(why, results, reply.get("args")):  # its own args may be cited
+            raw_args = reply.get("args")
+            try:
+                kwargs = validate_call(tool, raw_args, from_ref)
+            except PlannerFallback as exc:
+                args_keys = sorted(raw_args.keys())[:12] if isinstance(raw_args, dict) else []
+                logger.warning(
+                    "Investigator planner call rejected: reason=%s tool=%s args_type=%s args_keys=%s",
+                    exc.reason,
+                    tool if isinstance(tool, str) and tool in TOOL_NAMES else "unknown",
+                    type(raw_args).__name__,
+                    ",".join(args_keys),
+                )
+                raise
+            if invented_numbers(why, results, raw_args):  # its own args may be cited
                 raise PlannerFallback("invented_number")
             why = self._named(persian_labels(why.strip()), from_ref)
             return Step("act", why or f"اجرای ابزار {tool}", tool=tool, args=kwargs)
@@ -385,6 +501,10 @@ class LLMPlanner:
         if not isinstance(answer, str) or not answer.strip():
             raise PlannerFallback("invalid_json")
         if not isinstance(picks, list) or not all(isinstance(p, str) and p in from_ref for p in picks):
+            logger.warning(
+                "Investigator planner finish rejected: reason=bad_args picks_type=%s picks_count=%s known_refs=%d",
+                type(picks).__name__, len(picks) if isinstance(picks, list) else "unavailable", len(from_ref),
+            )
             raise PlannerFallback("bad_args")
         if ai_has_verdict(answer):
             raise PlannerFallback("verdict_text")

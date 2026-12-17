@@ -15,6 +15,7 @@ from ..config import get_settings
 from ..enums import AttemptStatus, EventType, RecordingStatus
 from ..models import Attempt, Event, Recording
 from .excel_export import EVENT_NAMES, EVENT_TIME_FORMAT, STATUS_LABELS, to_tehran
+from .ai_usage import current_investigator_usage
 
 SUPPORTED_INTENTS = {
     # Specific report intents must precede the generic count/status intent.
@@ -83,10 +84,21 @@ async def _chat(system: str, user: str, timeout: float = 15, json_mode: bool = F
     if json_mode:
         payload["response_format"] = {"type": "json_object"}
     url = settings.AI_BASE_URL.rstrip("/") + "/chat/completions"
-    async with httpx.AsyncClient(timeout=timeout, transport=_transport) as client:
-        response = await client.post(url, headers=headers, json=payload)
-        response.raise_for_status()
-        text = response.json()["choices"][0]["message"]["content"]
+    usage = current_investigator_usage()
+    if usage is not None:
+        usage.request_started()
+    try:
+        async with httpx.AsyncClient(timeout=timeout, transport=_transport) as client:
+            response = await client.post(url, headers=headers, json=payload)
+            response.raise_for_status()
+            body = response.json()
+        if usage is not None:
+            usage.response_received(body.get("usage"), body.get("model") or settings.AI_MODEL)
+        text = body["choices"][0]["message"]["content"]
+    except Exception:
+        if usage is not None:
+            usage.request_failed()
+        raise
     if not isinstance(text, str) or not text.strip():
         raise ValueError("empty model answer")
     return text.strip()
@@ -177,7 +189,6 @@ def summarize_events_with_rules(events: list[dict[str, Any]]) -> str:
     for item in events:
         label = EVENT_LABELS_FA.get(item["type"], item["type"])
         counts[label] = counts.get(label, 0) + 1
-
     total = len(events)
     parts = [f"{label}: {_persian_number(count)}" for label, count in counts.items()]
     lines = [
@@ -357,8 +368,7 @@ def report_answer_is_safe(text: str, result: dict[str, Any]) -> bool:
     collect(result)
 
     # An identifier is exempt only when the answer explicitly labels it as an ID.
-    # Masking every occurrence would let a bare ID such as "123" authorize a
-    # fabricated count in a sentence like "123 attempts were recorded".
+    # Masking every occurrence would let a bare ID such as "123" authorize a    # fabricated count in a sentence like "123 attempts were recorded".
     normalized_text = text.translate(str.maketrans(
         "۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩٫", "01234567890123456789."
     ))

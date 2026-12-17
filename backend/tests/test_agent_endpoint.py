@@ -77,9 +77,9 @@ def test_investigate_for_owner_returns_rules_trace_without_writes(client):  # AC
     response = client.post(URL, json=BODY, headers=HEADERS)
     assert response.status_code == 200
     data = response.json()
-    assert set(data) == {"planner", "model", "fallback_reason", "goal", "supported", "steps", "answer_fa", "evidence", "disclaimer_fa"}
+    assert set(data) == {"planner", "model", "fallback_reason", "usage_run_id", "goal", "supported", "steps", "answer_fa", "evidence", "disclaimer_fa"}
     assert data["planner"] == "rules"
-    assert data["model"] is None and data["fallback_reason"] is None
+    assert data["model"] is None and data["fallback_reason"] is None and data["usage_run_id"] is None
     assert data["goal"] == "PENDING_DECISIONS"
     assert data["supported"] is True
     assert [s["kind"] for s in data["steps"]] == ["plan", "act", "observe", "finish"]

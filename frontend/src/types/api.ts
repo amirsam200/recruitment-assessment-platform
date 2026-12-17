@@ -245,6 +245,7 @@ export interface AgentInvestigationOut {
   planner: "rules" | "llm";
   model: string | null;
   fallback_reason: string | null;
+  usage_run_id: string | null;
   goal: string | null;
   supported: boolean;
   steps: AgentStep[];

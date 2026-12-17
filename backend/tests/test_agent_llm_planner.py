@@ -162,6 +162,8 @@ def test_hr_question_redacts_candidate_pii_before_provider_call(provider):
 def test_failures_fall_back_to_rules(provider, reply, reason):
     _, script = provider
     script.append(reply)
+    if reply == "not json at all":
+        script.append("still not valid json")
     data = run(run_investigation(private_snapshot(), Q4, make_planner())).to_dict()
     baseline = run(run_investigation(private_snapshot(), Q4, RuleBasedPlanner())).to_dict()
     assert data["planner"] == "rules" and data["fallback_reason"] == reason and data["model"] is None
@@ -294,14 +296,26 @@ def test_braces_inside_strings_do_not_break_parser():
     assert json.loads(first_json_object(text))["answer_fa"] == 'a } b { " c'
 
 
-def test_invalid_json_falls_back_after_one_completion(provider):
+def test_invalid_json_retries_once_then_falls_back(provider):
     calls, script = provider
-    script.append("not json at all")
+    script += ["not json at all", "still not valid json"]
     data = run(run_investigation(private_snapshot(), Q4, make_planner())).to_dict()
     baseline = run(run_investigation(private_snapshot(), Q4, RuleBasedPlanner())).to_dict()
     assert data["planner"] == "rules" and data["fallback_reason"] == "invalid_json"
     assert data["answer_fa"] == baseline["answer_fa"]
-    assert len(calls) == 1
+    assert len(calls) == 2
+    assert len(calls[1]["messages"]) == 3
+    assert "JSON معتبر" in calls[1]["messages"][2]["content"]
+
+
+def test_invalid_json_retry_can_recover_llm_planner(provider):
+    calls, script = provider
+    script += ["not json at all", finish("بررسی با برنامه‌ریزی مدل کامل شد.")]
+    data = run(run_investigation(private_snapshot(), Q4, make_planner())).to_dict()
+    assert data["planner"] == "llm" and data["fallback_reason"] is None
+    assert data["answer_fa"] == "بررسی با برنامه‌ریزی مدل کامل شد."
+    assert len(calls) == 2
+    assert len(calls[1]["messages"]) == 3
 
 
 def test_json_mode_off_sends_no_response_format(provider, monkeypatch):
@@ -370,6 +384,16 @@ def test_guard_replaces_verdict_or_invented_number(provider, answer, reason):
     assert data["fallback_reason"] == reason
     assert data["answer_fa"] == baseline["answer_fa"]
     assert answer not in json.dumps(data, ensure_ascii=False)
+
+
+def test_no_decision_filter_accepts_space_variant(provider):
+    _, script = provider
+    script += [call("filter_attempts", {"decision": "ثبت نشده"}), finish("۱ تلاش بدون تصمیم HR پیدا شد.", ["A1"])]
+    data = run(run_investigation(private_snapshot(), Q4, make_planner())).to_dict()
+    assert data["planner"] == "llm"
+    assert data["fallback_reason"] is None
+    act_step = next(step for step in data["steps"] if step.get("tool") == "filter_attempts")
+    assert act_step["args"] == {"decision": "ثبت‌نشده"}
 
 
 def test_numbers_from_tool_results_are_allowed(provider):
