@@ -27,7 +27,7 @@ async def main():
             title="Okala Demo Exam",
             duration_minutes=25,
             link_start_at=now - timedelta(hours=1),
-            link_end_at=now + timedelta(days=14)  # long enough to seed a few days before Demo Day,
+            link_end_at=now + timedelta(days=14),  # long enough to seed a few days before Demo Day
             status=ExamStatus.CREATED,
             created_by=admin.id,
         )
