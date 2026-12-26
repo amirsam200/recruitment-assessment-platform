@@ -6,9 +6,9 @@ It was built as the final project of a bootcamp by a team of two, from a written
 
 ## Demo
 
-[![Demo video: the HR dashboard](docs/demo/demo-thumbnail.png)](docs/demo/demo.mp4)
+[![Animated preview of the platform](docs/demo/demo-preview.gif)](https://github.com/amirsam200/recruitment-assessment-platform/raw/main/docs/demo/demo.mp4)
 
-[Watch the demo video](docs/demo/demo.mp4) (3 minutes, no sound, Persian interface). It follows one exam from creation and candidate invitation to the attempt review, reports, and investigator agent. Personal details in the recording are blurred.
+[Download the full demo video (3 minutes, 9 MB)](https://github.com/amirsam200/recruitment-assessment-platform/raw/main/docs/demo/demo.mp4). It has no sound, shows the Persian interface, and follows one exam from creation and candidate invitation to the attempt review, reports, and investigator agent. Personal details in the recording are blurred.
 
 ## Features
 
