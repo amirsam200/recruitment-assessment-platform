@@ -4,6 +4,12 @@ A web platform for running supervised online recruitment exams. HR builds and pu
 
 It was built as the final project of a bootcamp by a team of two, from a written product requirements document (PRD) for the Okala HR team. The user interface and most of the detailed documentation are in Persian. This is an MVP and has not been run in production.
 
+## Demo
+
+[![Demo video: the HR dashboard](docs/demo/demo-thumbnail.png)](docs/demo/demo.mp4)
+
+[Watch the demo video](docs/demo/demo.mp4) (3 minutes, no sound, Persian interface). It follows one exam from creation and candidate invitation to the attempt review, reports, and investigator agent. Personal details in the recording are blurred.
+
 ## Features
 
 **Candidates**
