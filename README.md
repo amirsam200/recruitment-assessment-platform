@@ -188,7 +188,7 @@ Mohammad later reviewed, integrated, and changed parts of this work.
 
 **What Mohammad built.** This includes the initial backend and candidate frontend, most of the HR interface, the question and candidate banks, organizations and operations accounts, storage and S3 support, data retention, attempt expiry, camera presence detection, and the CI setup.
 
-**Reading the Git history.** Most work reached `main` through squashed or merged commits under Mohammad's name, so `main` shows only one commit under mine. My original commits are in these branches:
+**Reading the Git history.** Most work reached `main` through squashed or merged commits under Mohammad's name, so apart from the portfolio commits (README, demo video and a small fix), `main` shows one project commit under mine. My original commits are in these branches:
 
 - `feat/llm-planner-and-support`: language model planner and support activity
 - `feat/question-author-agent`: question author agent
